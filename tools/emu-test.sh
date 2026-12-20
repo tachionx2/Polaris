@@ -23,7 +23,10 @@ dismissAnr() {
 # tocca il primo elemento che contiene il testo indicato
 tapText() {
   dismissAnr
-  local b; b=$(dump | tr '>' '\n' | grep -F "text=\"$1" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 | grep -o '[0-9]*' | tr '\n' ' ')
+  local d; d=$(dump | tr '>' '\n')
+  # prima i pulsanti (resource-id "btn:Testo"), poi qualsiasi testo con bounds non nulli
+  local b; b=$(echo "$d" | grep -F "resource-id=\"btn:$1" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 | grep -o '[0-9]*' | tr '\n' ' ')
+  [ -z "$b" ] && b=$(echo "$d" | grep -F "text=\"$1" | grep -v 'bounds="\[0,0\]\[0,0\]"' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 | grep -o '[0-9]*' | tr '\n' ' ')
   if [ -z "$b" ]; then echo "NON TROVATO: $1"; adb shell log -t POLTEST "MISSING $1"; return 1; fi
   set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); adb shell log -t POLTEST "TAP ok"
 }

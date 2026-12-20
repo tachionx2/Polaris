@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -62,7 +63,7 @@ import com.tachionx.polaris.util.Geo
 fun PrimaryBtn(text: String, modifier: Modifier = Modifier, color: Color? = null, onClick: () -> Unit) {
     val pal = LocalPal.current
     Button(
-        onClick = onClick, modifier = modifier, shape = RoundedCornerShape(16.dp),
+        onClick = onClick, modifier = modifier.testTag("btn:$text"), shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = color ?: pal.accent, contentColor = if (color != null) Color.White else pal.onAccent),
     ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.padding(vertical = 4.dp)) }
 }
@@ -70,7 +71,7 @@ fun PrimaryBtn(text: String, modifier: Modifier = Modifier, color: Color? = null
 @Composable
 fun SecondaryBtn(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val pal = LocalPal.current
-    OutlinedButton(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(16.dp)) {
+    OutlinedButton(onClick = onClick, modifier = modifier.testTag("btn:$text"), shape = RoundedCornerShape(16.dp)) {
         Text(text, color = pal.text, fontSize = 14.sp, maxLines = 1)
     }
 }

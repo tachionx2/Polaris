@@ -56,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.rotate
@@ -196,7 +198,8 @@ fun MainScreen(vm: MainVm) {
                 })
             return@PolarisTheme
         }
-        Box(Modifier.fillMaxSize().background(pal.bg).onGloballyPositioned { vm.rootPx.value = it.size.height }) {
+        Box(Modifier.fillMaxSize().background(pal.bg).onGloballyPositioned { vm.rootPx.value = it.size.height }
+            .semantics { testTagsAsResourceId = true }) {
             MapHost(vm, mapReady, Modifier.fillMaxSize())
 
             // ---------------- ALTO ----------------
