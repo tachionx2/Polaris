@@ -122,7 +122,7 @@ fun SearchSheet(vm: MainVm) {
             }
             SectionTitle(tr("Scorciatoie", "Shortcuts"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                Pill(tr("Scegli sulla mappa", "Pick on map"), emoji = "🎯") { vm.pick.value = PickTarget.DEST; vm.close(); Core.toast(tr("Tocca la mappa per scegliere la destinazione", "Tap the map to choose the destination")) }
+                Pill(tr("Scegli sulla mappa", "Pick on map"), emoji = "🎯") { vm.startPick(PickTarget.DEST) }
                 vm.parking()?.let { Pill(tr("Torna al veicolo", "Back to vehicle"), emoji = "🅿️") { vm.backToParking() } }
                 Pill(tr("Itinerari salvati", "Saved itineraries"), emoji = "🗺️") { vm.open(Sheet.TRACKS) }
             }
@@ -168,7 +168,8 @@ fun PlaceSheet(vm: MainVm) {
                 SecondaryBtn(tr("Naviga", "Navigate"), Modifier.weight(0.7f)) { vm.navigateTo(place) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryBtn(tr("Aggiorna qui", "Update here"), Modifier.weight(1f)) { vm.saveParking(); vm.showParking() }
+                SecondaryBtn(tr("Qui (GPS)", "Here (GPS)"), Modifier.weight(1f)) { vm.saveParking(); vm.showParking() }
+                SecondaryBtn("🎯 " + tr("Sposta", "Move"), Modifier.weight(1f)) { vm.startPick(PickTarget.PARKING, place.ll) }
                 SecondaryBtn(tr("Rimuovi", "Remove"), Modifier.weight(1f)) { vm.clearParking() }
             }
             Text(tr("Il puntatore sulla mappa ruota con la bussola: segui la freccia anche senza avviare un percorso.",
@@ -187,8 +188,9 @@ fun PlaceSheet(vm: MainVm) {
             SecondaryBtn(tr("Condividi", "Share"), Modifier.weight(1f)) { Actions.shareText(ctx, "${place.title}\n" + Actions.positionText(place.ll).substringAfter('\n')) }
             SecondaryBtn(tr("Coordinate", "Coords"), Modifier.weight(1f)) { Actions.copy(ctx, place.ll.toString()) }
         }
-        if (place.kind == "pin") SecondaryBtn("🅿️ " + tr("Segna qui il parcheggio", "Mark parking here"), Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            vm.saveParking(place.ll); vm.close()
+        if (place.kind == "pin") Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryBtn("🎯 " + tr("Regola punto", "Adjust point"), Modifier.weight(1f)) { vm.startPick(PickTarget.PIN, place.ll) }
+            SecondaryBtn("🅿️ " + tr("Parcheggio qui", "Park here"), Modifier.weight(1f)) { vm.saveParking(place.ll); vm.close() }
         }
     }
 }

@@ -51,7 +51,7 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
 
     LaunchedEffect(mapView) {
         mapView.getMapAsync { map ->
-            val c = MapController(map, density)
+            val c = MapController(map, density, mapView)
             map.uiSettings.isCompassEnabled = false
             map.uiSettings.isLogoEnabled = false
             map.uiSettings.isAttributionEnabled = true
@@ -70,13 +70,22 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                 val b = map.cameraPosition.bearing.toFloat()
                 if (Math.abs(b - vm.mapBearing.value) > 0.5f) vm.mapBearing.value = b
             }
-            map.addOnCameraIdleListener { vm.mapBearing.value = map.cameraPosition.bearing.toFloat() }
+            map.addOnCameraIdleListener {
+                vm.mapBearing.value = map.cameraPosition.bearing.toFloat()
+                vm.onCameraIdle()
+            }
             map.addOnMapClickListener { latLng ->
                 val ll = LL(latLng.latitude, latLng.longitude)
                 val pt = map.projection.toScreenLocation(latLng)
                 when {
-                    vm.pick.value != null -> vm.onMapPick(ll)
-                    vm.mode.value == Mode.PLAN -> vm.planTap(ll)
+                    // Con il mirino attivo il tocco porta il punto al centro: si conferma col pulsante
+                    vm.pick.value != null -> c.moveTo(ll, durationMs = 350)
+                    vm.mode.value == Mode.PLAN -> {
+                        val v = c.vertexNear(vm.planAnchors.value, pt)
+                        if (v != null) vm.planSelect(v)
+                        else if (vm.planSelected.value != null) vm.planSelect(null)
+                        else vm.planTap(ll)
+                    }
                     map.queryRenderedFeatures(pt, "parking-s").isNotEmpty() -> vm.showParking()
                     map.queryRenderedFeatures(pt, "pois-c").isNotEmpty() -> {
                         vm.pois.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { vm.showPlace(it) }

@@ -36,7 +36,7 @@ import java.util.Date
 
 enum class Mode { MAP, PREVIEW, NAV, PLAN, HUD }
 enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP }
-enum class PickTarget { ORIGIN, DEST, STOP }
+enum class PickTarget { ORIGIN, DEST, STOP, PIN, PARKING }
 
 data class TripCost(val liters: Double, val fuelEur: Double, val tollEur: Double, val pricePerUnit: Double, val priceFromStations: Boolean) {
     val total get() = fuelEur + tollEur
@@ -68,6 +68,17 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     val routeError = MutableStateFlow<String?>(null)
     val tripCost = MutableStateFlow<TripCost?>(null)
     val pick = MutableStateFlow<PickTarget?>(null)
+
+    // Mirino: punto al centro della mappa e suo indirizzo
+    val centerLL = MutableStateFlow<LL?>(null)
+    val centerName = MutableStateFlow<String?>(null)
+    private var centerJob: Job? = null
+
+    // Stato del GPS del telefono
+    val gpsEnabled = MutableStateFlow(true)
+    val locationDenied = MutableStateFlow(false)
+    /** Percorso richiesto quando il GPS non aveva ancora una posizione: si calcola appena arriva. */
+    private var waitingForFix = false
 
     // Mappa
     val followUser = MutableStateFlow(true)
@@ -108,7 +119,17 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     private var vehicleBeforeParkingWalk: Vehicle? = null
 
     // Inizializzazione: dopo tutte le proprietà, per evitare valori ancora nulli
-    init { loadParking() }
+    init {
+        loadParking()
+        viewModelScope.launch {
+            Core.location.fix.collect { f ->
+                if (f != null && waitingForFix && mode.value == Mode.PREVIEW && origin.value == null && destinations.value.isNotEmpty()) {
+                    waitingForFix = false
+                    planRoute()
+                }
+            }
+        }
+    }
 
     fun open(s: Sheet) { sheet.value = s }
     fun close() { sheet.value = Sheet.NONE }
@@ -134,7 +155,10 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         selected.value = p
         map?.setMarker(p.ll)
         followUser.value = false
-        map?.moveTo(p.ll, 15.5, durationMs = 900)
+        val z = map?.map?.cameraPosition?.zoom ?: 0.0
+        // il punto resta visibile sopra la scheda
+        val h = (map?.let { getApplication<Application>().resources.displayMetrics.heightPixels } ?: 0).toDouble()
+        map?.moveTo(p.ll, if (z < 15.5) 15.5 else null, durationMs = 700, bottomPad = h * 0.40)
         sheet.value = Sheet.PLACE
     }
 
@@ -219,7 +243,16 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         val dests = destinations.value
         if (dests.isEmpty()) return
         val start = origin.value?.ll ?: myLL
-        if (start == null) { routeError.value = tr("In attesa del GPS… oppure scegli un punto di partenza", "Waiting for GPS… or choose a start point"); mode.value = Mode.PREVIEW; return }
+        if (start == null) {
+            waitingForFix = true
+            routes.value = emptyList()
+            mode.value = Mode.PREVIEW
+            sheet.value = Sheet.NONE
+            routeError.value = if (!gpsEnabled.value) tr("Il GPS è spento: attivalo per partire dalla tua posizione, oppure scegli un punto di partenza.", "GPS is off: turn it on to start from your position, or choose a start point.")
+            else tr("In attesa della posizione GPS… il percorso si calcola da solo appena arriva.", "Waiting for GPS position… the route will be computed as soon as it arrives.")
+            return
+        }
+        waitingForFix = false
         mode.value = Mode.PREVIEW
         sheet.value = Sheet.NONE
         routing.value = true
@@ -286,8 +319,17 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun startNav() {
-        val r = routes.value.getOrNull(routeIndex.value) ?: return
+        val r = routes.value.getOrNull(routeIndex.value)
+        if (r == null) {
+            if (routing.value) Core.toast(tr("Sto ancora calcolando il percorso…", "Still computing the route…"))
+            else { Core.toast(tr("Ricalcolo il percorso…", "Recomputing the route…")); planRoute() }
+            return
+        }
+        if (destinations.value.isEmpty()) { Core.toast(tr("Nessuna destinazione", "No destination")); return }
+        if (!gpsEnabled.value) Core.toast(tr("Attenzione: GPS spento, la guida partirà quando lo attivi", "Warning: GPS is off, guidance starts when you turn it on"))
         Core.nav.start(r, destinations.value)
+        sheet.value = Sheet.NONE
+        pick.value = null
         map?.setAlternatives(emptyList())
         map?.setMarker(null)
         mode.value = Mode.NAV
@@ -315,16 +357,56 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             TripService.stop(getApplication())
     }
 
+    /** Entra nella modalità mirino: si sposta la mappa sotto il segnaposto e si conferma. */
+    fun startPick(target: PickTarget, at: LL? = null) {
+        pick.value = target
+        sheet.value = Sheet.NONE
+        followUser.value = false
+        overview.value = false
+        val c = at ?: map?.screenCenter() ?: myLL
+        if (c != null) {
+            val z = map?.map?.cameraPosition?.zoom ?: 16.0
+            map?.moveTo(c, if (z < 15.0) 16.5 else null, bearing = 0.0, tilt = 0.0, durationMs = 400)
+        }
+        onCameraIdle()
+    }
+
+    fun cancelPick() {
+        if (pick.value == PickTarget.PIN) map?.setMarker(selected.value?.ll)
+        pick.value = null
+    }
+
+    fun confirmPick() {
+        val ll = map?.screenCenter() ?: return
+        onMapPick(ll)
+    }
+
+    fun onCameraIdle() {
+        val m = map ?: return
+        if (pick.value == null) return
+        val c = m.screenCenter()
+        centerLL.value = c
+        centerJob?.cancel()
+        centerJob = viewModelScope.launch {
+            centerName.value = null
+            delay(450)
+            centerName.value = runCatching { Geocoder.placeName(c) }.getOrNull()
+        }
+    }
+
     fun onMapPick(ll: LL) {
         val target = pick.value ?: return
         pick.value = null
+        val known = centerName.value?.takeIf { centerLL.value?.let { c -> Geo.dist(c, ll) < 5 } == true }
         viewModelScope.launch {
-            val name = Geocoder.placeName(ll)
-            val p = Place(name, "", ll)
+            val name = known ?: Geocoder.placeName(ll)
+            val p = Place(name, ll.toString(), ll, "pin")
             when (target) {
                 PickTarget.ORIGIN -> setOrigin(p)
                 PickTarget.DEST -> navigateTo(p)
                 PickTarget.STOP -> addDestination(p)
+                PickTarget.PIN -> showPlace(p)
+                PickTarget.PARKING -> { saveParking(ll); showParking() }
             }
         }
     }
@@ -483,6 +565,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     // ------------------------------ PIANIFICATORE ------------------------------
 
     fun startPlanner(edit: Track? = null) {
+        planSelected.value = null
         planEditing.value = edit
         planAnchors.value = edit?.lls?.let { if (it.size > 300) Geo.simplify(it, 8.0) else it } ?: emptyList()
         planSegments.value = planAnchors.value.zipWithNext { a, b -> listOf(a, b) }
@@ -519,7 +602,87 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    val planSelected = MutableStateFlow<Int?>(null)
+
+    fun planSelect(i: Int?) {
+        planSelected.value = i
+        if (i != null) planAnchors.value.getOrNull(i)?.let { map?.moveTo(it, durationMs = 350) }
+        refreshPlanMap()
+    }
+
+    /** Aggiunge un punto dove sta il mirino (centro mappa). */
+    fun planAddAtCenter() { map?.screenCenter()?.let { planTap(it) } }
+
+    private suspend fun segmentBetween(a: LL, b: LL): List<LL> =
+        if (!planSnap.value) listOf(a, b)
+        else runCatching { Router.snapSegment(a, b, settings.value.vehicle, settings.value) }.getOrNull() ?: listOf(a, b)
+
+    /** Ricostruisce i tratti attorno ai vertici modificati (con aggancio ai sentieri se attivo). */
+    private fun rebuildSegments(indices: List<Int>) {
+        val anchors = planAnchors.value
+        val segs = planSegments.value.toMutableList()
+        while (segs.size < anchors.size - 1) segs.add(emptyList())
+        while (segs.size > (anchors.size - 1).coerceAtLeast(0)) segs.removeAt(segs.lastIndex)
+        indices.filter { it in segs.indices }.forEach { segs[it] = listOf(anchors[it], anchors[it + 1]) }
+        planSegments.value = segs
+        refreshPlanMap(); updatePlanProfile()
+        if (!planSnap.value) return
+        planBusy.value = true
+        viewModelScope.launch {
+            for (i in indices) {
+                val a = planAnchors.value.getOrNull(i) ?: continue
+                val b = planAnchors.value.getOrNull(i + 1) ?: continue
+                val seg = segmentBetween(a, b)
+                val cur = planSegments.value.toMutableList()
+                if (i in cur.indices) { cur[i] = seg; planSegments.value = cur }
+            }
+            planBusy.value = false
+            refreshPlanMap(); updatePlanProfile()
+        }
+    }
+
+    fun planMoveSelectedToCenter() {
+        val i = planSelected.value ?: return
+        val c = map?.screenCenter() ?: return
+        planAnchors.value = planAnchors.value.toMutableList().also { it[i] = c }
+        rebuildSegments(listOf(i - 1, i))
+    }
+
+    fun planDeleteSelected() {
+        val i = planSelected.value ?: return
+        val a = planAnchors.value.toMutableList()
+        if (i !in a.indices) return
+        a.removeAt(i)
+        val segs = planSegments.value.toMutableList()
+        when {
+            a.isEmpty() -> segs.clear()
+            i == 0 -> if (segs.isNotEmpty()) segs.removeAt(0)
+            i >= a.size -> if (segs.isNotEmpty()) segs.removeAt(segs.lastIndex)
+            else -> { if (i < segs.size) segs.removeAt(i); if (i - 1 < segs.size) segs[i - 1] = listOf(a[i - 1], a[i]) }
+        }
+        planAnchors.value = a
+        planSegments.value = segs
+        planSelected.value = null
+        if (i in 1 until a.size) rebuildSegments(listOf(i - 1)) else { refreshPlanMap(); updatePlanProfile() }
+    }
+
+    /** Inserisce un nuovo vertice al mirino, tra il vertice selezionato e il successivo. */
+    fun planInsertAfterSelected() {
+        val i = planSelected.value ?: return
+        val c = map?.screenCenter() ?: return
+        val a = planAnchors.value.toMutableList()
+        if (i >= a.lastIndex) { planSelected.value = null; planTap(c); planSelected.value = planAnchors.value.lastIndex; refreshPlanMap(); return }
+        a.add(i + 1, c)
+        val segs = planSegments.value.toMutableList()
+        if (i < segs.size) segs.add(i + 1, emptyList())
+        planAnchors.value = a
+        planSegments.value = segs
+        planSelected.value = i + 1
+        rebuildSegments(listOf(i, i + 1))
+    }
+
     fun planUndo() {
+        planSelected.value = null
         if (planAnchors.value.isEmpty()) return
         planAnchors.value = planAnchors.value.dropLast(1)
         planSegments.value = planSegments.value.dropLast(1)
@@ -527,7 +690,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun planAddWaypoint(name: String, desc: String, photo: String?, emoji: String) {
-        val at = planAnchors.value.lastOrNull() ?: map?.center() ?: return
+        // il punto va dove sta il mirino al centro della mappa
+        val at = map?.screenCenter() ?: planAnchors.value.lastOrNull() ?: return
         planWaypoints.value = planWaypoints.value + Waypoint(at.lat, at.lon, name.ifBlank { tr("Punto", "Point") }, desc, photo, emoji)
         refreshPlanMap()
     }
@@ -540,7 +704,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     private fun refreshPlanMap() {
-        map?.setPlanned(planLine(), planAnchors.value)
+        map?.setPlanned(planLine(), planAnchors.value, planSelected.value)
         map?.setStops(planWaypoints.value.map { it.ll })
     }
 
@@ -587,6 +751,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun exitPlanner() {
+        planSelected.value = null
         mode.value = Mode.MAP
         planAnchors.value = emptyList(); planSegments.value = emptyList(); planWaypoints.value = emptyList(); planProfile.value = emptyList()
         map?.setPlanned(emptyList(), emptyList())

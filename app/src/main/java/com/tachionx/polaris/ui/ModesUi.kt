@@ -69,12 +69,13 @@ fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
     val cost by vm.tripCost.collectAsState()
     val p by vm.settings.state.collectAsState()
     var save by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Panel(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 0.dp, bottomEnd = 0.dp)) {
-        Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+        Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
             // Tappe
             StopLine("●", origin?.name ?: tr("La mia posizione", "My location"), pal.good, onClick = {
-                vm.pick.value = PickTarget.ORIGIN; Core.toast(tr("Tocca la mappa per la partenza (o cerca)", "Tap the map for the start (or search)"))
+                vm.startPick(PickTarget.ORIGIN, origin?.ll)
             }, trailing = {
                 if (origin != null) Icon(Icons.Filled.Close, null, Modifier.size(18.dp).clickable { vm.startFromMyPosition() }, tint = pal.textDim)
             })
@@ -90,7 +91,7 @@ fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
             }
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill(tr("Tappa", "Stop"), emoji = "＋") { vm.pick.value = null; vm.open(Sheet.SEARCH) }
-                Pill(tr("Dalla mappa", "From map"), emoji = "🎯") { vm.pick.value = PickTarget.STOP; Core.toast(tr("Tocca la mappa per aggiungere una tappa", "Tap the map to add a stop")) }
+                Pill(tr("Dalla mappa", "From map"), emoji = "🎯") { vm.startPick(PickTarget.STOP) }
                 RoundBtn(Icons.Filled.SwapVert, tr("Inverti", "Reverse"), size = 38.dp) { vm.reverseItinerary() }
             }
 
@@ -147,11 +148,28 @@ fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
                     color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp),
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryBtn(tr("Annulla", "Cancel"), Modifier.weight(0.8f)) { vm.cancelPreview() }
-                SecondaryBtn(tr("Salva", "Save"), Modifier.weight(0.8f)) { save = true }
-                PrimaryBtn(tr("Avvia", "Start"), Modifier.weight(1.2f)) { vm.startNav() }
+        }
+        // Pulsanti sempre visibili (fuori dallo scorrimento)
+        val gpsOn by vm.gpsEnabled.collectAsState()
+        val ready = routes.isNotEmpty() && !busy
+        if (!gpsOn && origin == null) {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(pal.warn.copy(alpha = 0.18f))
+                .clickable { Actions.openLocationSettings(ctx) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("📡 " + tr("GPS spento: tocca per attivarlo", "GPS off: tap to turn it on"), color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryBtn(tr("Annulla", "Cancel"), Modifier.weight(0.8f)) { vm.cancelPreview() }
+            SecondaryBtn(tr("Salva", "Save"), Modifier.weight(0.8f)) { save = true }
+            PrimaryBtn(
+                when {
+                    busy -> tr("Calcolo…", "Computing…")
+                    ready -> tr("Avvia", "Start")
+                    else -> tr("Riprova", "Retry")
+                },
+                Modifier.weight(1.2f),
+                color = if (ready) null else pal.textDim,
+            ) { if (ready) vm.startNav() else if (!busy) vm.planRoute() }
         }
     }
     if (save) {
@@ -189,6 +207,7 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
     val editing by vm.planEditing.collectAsState()
     val p by vm.settings.state.collectAsState()
     val segs by vm.planSegments.collectAsState()
+    val sel by vm.planSelected.collectAsState()
     var save by remember { mutableStateOf(false) }
     var addWp by remember { mutableStateOf(false) }
     val line = remember(segs, anchors) { vm.planLine() }
@@ -202,7 +221,7 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Text(if (editing != null) tr("Modifica percorso", "Edit route") else tr("Disegna percorso", "Draw route"), color = pal.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (anchors.isEmpty()) tr("Tocca la mappa per iniziare", "Tap the map to start")
+                    if (anchors.isEmpty()) tr("Tocca la mappa o premi ＋ per mettere un punto al mirino", "Tap the map or press ＋ to drop a point at the crosshair")
                     else "${Geo.formatDist(dist)} · +${asc.toInt()} m / −${desc.toInt()} m · ${anchors.size} " + tr("punti", "points"),
                     color = pal.textDim, fontSize = 13.sp,
                 )
@@ -217,11 +236,36 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
             Pill(tr("Rilievo", "Relief"), selected = p.layer == MapLayer.TOPO, emoji = "⛰️") { vm.settings.update { it.copy(layer = MapLayer.TOPO) } }
             Pill(tr("Strade", "Roads"), selected = p.layer == MapLayer.STREET, emoji = "🛣️") { vm.settings.update { it.copy(layer = MapLayer.STREET) } }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundBtn(Icons.Filled.Close, tr("Esci", "Exit"), size = 46.dp) { vm.exitPlanner() }
-            RoundBtn(Icons.AutoMirrored.Filled.Undo, tr("Annulla", "Undo"), size = 46.dp) { vm.planUndo() }
-            SecondaryBtn("📍 " + tr("Punto", "Point") + if (wps.isNotEmpty()) " (${wps.size})" else "", Modifier.weight(1f)) { addWp = true }
-            PrimaryBtn(tr("Salva", "Save"), Modifier.weight(1f)) { save = true }
+        if (anchors.size >= 2) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            LegendDot(androidx.compose.ui.graphics.Color(0xFF2E9E57)); Text(tr(" Partenza   ", " Start   "), color = pal.textDim, fontSize = 11.sp)
+            LegendDot(androidx.compose.ui.graphics.Color(0xFFD8473F)); Text(tr(" Arrivo   ", " End   "), color = pal.textDim, fontSize = 11.sp)
+            Text(tr("Tocca un vertice per modificarlo", "Tap a vertex to edit it"), color = pal.textDim, fontSize = 11.sp)
+        }
+        val selIdx = sel
+        if (selIdx != null && selIdx in anchors.indices) {
+            // Barra di modifica del vertice selezionato
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(pal.surfaceLo).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (selIdx) { 0 -> tr("Partenza", "Start"); anchors.lastIndex -> tr("Arrivo", "End"); else -> tr("Vertice", "Vertex") + " ${selIdx + 1}" } +
+                        tr(" · sposta la mappa e premi \"Qui\"", " · move the map and press \"Here\""),
+                    color = pal.text, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryBtn(tr("Sposta qui", "Move here"), Modifier.weight(1f)) { vm.planMoveSelectedToCenter() }
+                SecondaryBtn(tr("＋ Dopo", "＋ After"), Modifier.weight(0.8f)) { vm.planInsertAfterSelected() }
+                SecondaryBtn(tr("Elimina", "Delete"), Modifier.weight(0.8f)) { vm.planDeleteSelected() }
+                RoundBtn(Icons.Filled.Close, tr("Fine", "Done"), size = 44.dp) { vm.planSelect(null) }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundBtn(Icons.Filled.Close, tr("Esci", "Exit"), size = 46.dp) { vm.exitPlanner() }
+                RoundBtn(Icons.AutoMirrored.Filled.Undo, tr("Annulla", "Undo"), size = 46.dp) { vm.planUndo() }
+                RoundBtn(null, tr("Aggiungi al mirino", "Add at crosshair"), size = 46.dp, label = "＋", bg = pal.accent, tint = pal.onAccent) { vm.planAddAtCenter() }
+                SecondaryBtn("📍" + if (wps.isNotEmpty()) " ${wps.size}" else "", Modifier.weight(0.7f)) { addWp = true }
+                PrimaryBtn(tr("Salva", "Save"), Modifier.weight(1f)) { save = true }
+            }
         }
     }
     if (save) {
@@ -233,6 +277,11 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
             dismissButton = { TextButton({ save = false }) { Text(tr("Annulla", "Cancel")) } })
     }
     if (addWp) WaypointDialog(onDismiss = { addWp = false }) { n, d, photo, e -> vm.planAddWaypoint(n, d, photo, e); addWp = false }
+}
+
+@Composable
+private fun LegendDot(c: androidx.compose.ui.graphics.Color) {
+    Box(Modifier.size(10.dp).clip(CircleShape).background(c))
 }
 
 @Composable
@@ -249,7 +298,7 @@ fun WaypointDialog(onDismiss: () -> Unit, onSave: (String, String, String?, Stri
         title = { Text(tr("Punto di interesse", "Point of interest")) },
         text = {
             Column {
-                Text(tr("Verrà posizionato sull'ultimo punto disegnato", "Placed on the last drawn point"), fontSize = 12.sp)
+                Text(tr("Verrà posizionato al mirino, al centro della mappa", "Placed at the crosshair, in the map center"), fontSize = 12.sp)
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("📍", "📸", "⛰️", "💧", "⛺", "⚠️", "🍴", "⛽", "🅿️", "🏁").forEach { e -> Pill(e, selected = emoji == e) { emoji = e } }
                 }

@@ -1,72 +1,76 @@
 #!/bin/bash
-# Prova su emulatore: installa, simula GPS, scatta screenshot, raccoglie crash.
+# Prova su emulatore: installa, simula GPS, usa i pulsanti veri, scatta screenshot, raccoglie crash.
 set -x
 OUT=shots; mkdir -p $OUT
 PKG=com.tachionx.polaris
 adb wait-for-device
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
-adb shell settings put secure location_mode 3 || true
-adb shell appops set $PKG android:mock_location allow || true
+adb shell cmd location set-location-enabled true || true
 adb logcat -c
 adb shell settings put global hide_error_dialogs 1 || true
 fix() { adb emu geo fix $2 $1 ${3:-240}; }
+shot() { adb shell log -t POLTEST "SHOT $1"; sleep 1; adb exec-out screencap -p > $OUT/$1.png; }
+dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml; }
+# tocca il primo elemento che contiene il testo indicato
+tapText() {
+  local b; b=$(dump | tr '>' '\n' | grep -F "text=\"$1" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 | grep -o '[0-9]*' | tr '\n' ' ')
+  if [ -z "$b" ]; then echo "NON TROVATO: $1"; adb shell log -t POLTEST "MISSING $1"; return 1; fi
+  set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); adb shell log -t POLTEST "TAP ok"
+}
+CX=540; CY=1170
+
 fix 45.0703 7.6869
 adb shell am start -n $PKG/.MainActivity
-sleep 25; fix 45.0705 7.6870; sleep 10
-adb shell log -t POLTEST "SHOT 01_map"; adb exec-out screencap -p > $OUT/01_map.png
-# parcheggio: salva, spostati di ~300 m, mostra veicolo e posizione insieme
-adb shell am start -a android.intent.action.VIEW -d "polaris://parking?save=1" $PKG
-sleep 3
-fix 45.0725 7.6900; sleep 4; fix 45.0727 7.6903; sleep 6
-adb shell am start -a android.intent.action.VIEW -d "polaris://parking" $PKG
-sleep 6
-adb shell log -t POLTEST "SHOT 01b_parking"; adb exec-out screencap -p > $OUT/01b_parking.png
-adb shell input keyevent 4; sleep 2
-# tocco sul pulsante "posizione attuale" e poi sulla bussola (nord/direzione)
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > $OUT/ui.xml
-fix 45.0703 7.6869; sleep 3
-# scheda ricerca
-adb shell input tap 540 200; sleep 4
-adb shell log -t POLTEST "SHOT 02_search"; adb exec-out screencap -p > $OUT/02_search.png
-adb shell input keyevent 4; sleep 2
-# navigazione verso un punto (deep link)
+sleep 25; fix 45.0705 7.6870; sleep 8
+shot 01_map
+
+# 1) Avvio navigazione con il PULSANTE vero
 adb shell am start -a android.intent.action.VIEW -d "polaris://navigate?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova" $PKG
 sleep 20
-adb shell log -t POLTEST "SHOT 03_preview"; adb exec-out screencap -p > $OUT/03_preview.png
-adb shell am start -a android.intent.action.VIEW -d "polaris://start" $PKG
-sleep 6
-# muove il GPS lungo una linea verso sud-ovest
+shot 02_preview
+tapText "Avvia"; sleep 6
 LAT=45.0705; LON=7.6870
-for i in $(seq 1 14); do LAT=$(echo "$LAT - 0.00035" | bc); LON=$(echo "$LON - 0.0004" | bc); fix $LAT $LON; sleep 1.5; done
-adb shell log -t POLTEST "SHOT 04_nav"; adb exec-out screencap -p > $OUT/04_nav.png
-# tema scuro
-adb shell am start -a android.intent.action.VIEW -d "polaris://theme?dark=1" $PKG
-sleep 8
-adb shell log -t POLTEST "SHOT 05_nav_dark"; adb exec-out screencap -p > $OUT/05_nav_dark.png
-adb shell am start -a android.intent.action.VIEW -d "polaris://hud" $PKG
-sleep 5
-adb shell log -t POLTEST "SHOT 06_hud"; adb exec-out screencap -p > $OUT/06_hud.png
-adb shell am start -a android.intent.action.VIEW -d "polaris://end" $PKG
-sleep 3
-adb shell am start -a android.intent.action.VIEW -d "polaris://sheet?name=DASH" $PKG
-sleep 6
-adb shell log -t POLTEST "SHOT 07_dash"; adb exec-out screencap -p > $OUT/07_dash.png
-adb shell am start -a android.intent.action.VIEW -d "polaris://sheet?name=SETTINGS" $PKG
+for i in $(seq 1 8); do LAT=$(echo "$LAT - 0.00035" | bc); LON=$(echo "$LON - 0.0004" | bc); fix $LAT $LON; sleep 1.5; done
+shot 03_nav_after_button
+adb shell am start -a android.intent.action.VIEW -d "polaris://end" $PKG; sleep 3
+
+# 2) Scelta destinazione dalla mappa con il mirino
+adb shell am start -a android.intent.action.VIEW -d "polaris://sheet?name=SEARCH" $PKG; sleep 4
+adb shell input keyevent 111; sleep 1
+tapText "Scegli sulla mappa"; sleep 4
+adb shell input swipe 540 1400 700 1150 400; sleep 5
+shot 04_pick_crosshair
+tapText "Conferma punto"; sleep 15
+shot 05_preview_from_pick
+tapText "Avvia"; sleep 5
+shot 06_nav_from_pick
+adb shell am start -a android.intent.action.VIEW -d "polaris://end" $PKG; sleep 3
+
+# 3) GPS spento
+adb shell cmd location set-location-enabled false || true
 sleep 4
-adb shell log -t POLTEST "SHOT 08_settings"; adb exec-out screencap -p > $OUT/08_settings.png
-adb shell am start -a android.intent.action.VIEW -d "polaris://theme?dark=0" $PKG
-adb shell am start -a android.intent.action.VIEW -d "polaris://sheet?name=TRACKS" $PKG
-sleep 4
-adb shell log -t POLTEST "SHOT 09_tracks"; adb exec-out screencap -p > $OUT/09_tracks.png
-adb shell am start -a android.intent.action.VIEW -d "polaris://plan" $PKG
+shot 07_gps_off_dialog
+adb shell input keyevent 4; sleep 2
+adb shell cmd location set-location-enabled true || true
 sleep 3
-adb shell input tap 300 900; sleep 2; adb shell input tap 600 1100; sleep 2; adb shell input tap 800 800; sleep 8
-adb shell log -t POLTEST "SHOT 10_plan"; adb exec-out screencap -p > $OUT/10_plan.png
-adb shell run-as com.tachionx.polaris cat files/styles/sand_v3.json > $OUT/sand.json || true
-adb shell run-as com.tachionx.polaris cat files/styles/light_raw.json > $OUT/light_raw.json || true
+
+# 4) Pianificatore: tre punti col mirino, poi selezione e spostamento di un vertice
+adb shell am start -a android.intent.action.VIEW -d "polaris://plan" $PKG; sleep 4
+tapText "＋"; sleep 2
+adb shell input swipe 540 1300 300 900 400; sleep 3
+tapText "＋"; sleep 2
+adb shell input swipe 540 1300 800 1000 400; sleep 3
+tapText "＋"; sleep 6
+shot 08_plan_three_points
+adb shell input tap $CX $CY; sleep 3
+shot 09_plan_vertex_selected
+adb shell input swipe 540 1300 540 1000 400; sleep 3
+tapText "Sposta qui"; sleep 6
+shot 10_plan_vertex_moved
+
+adb shell run-as $PKG ls files/styles > $OUT/styles.txt 2>&1 || true
 adb logcat -d > $OUT/logcat.txt
-grep -E "FATAL|AndroidRuntime|polaris" $OUT/logcat.txt | grep -iE "fatal|exception|error" | head -80 > $OUT/errors.txt
-grep -nE "POLTEST|Fatal signal|DEBUG   :|Mbgl|maplibre|MapLibre|AndroidRuntime" $OUT/logcat.txt | head -120 >> $OUT/errors.txt
+grep -nE "POLTEST|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -120 > $OUT/errors.txt
 echo "--- errori ---"; cat $OUT/errors.txt
 exit 0

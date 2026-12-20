@@ -236,13 +236,6 @@ fun MainScreen(vm: MainVm) {
                     else -> {}
                 }
                 CameraBanner(camAlert, Modifier.padding(top = 8.dp))
-                AnimatedVisibility(pick != null, enter = fadeIn(), exit = fadeOut()) {
-                    Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(pal.accent).padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("🎯 " + tr("Tocca la mappa per scegliere il punto", "Tap the map to choose the point"), color = pal.onAccent, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        Icon(Icons.Filled.Close, null, tint = pal.onAccent, modifier = Modifier.clickable { vm.pick.value = null })
-                    }
-                }
                 trackFollow?.let { tf ->
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -324,7 +317,14 @@ fun MainScreen(vm: MainVm) {
             }
 
             // ---------------- BASSO ----------------
+            // Mirino al centro esatto della mappa (scelta punto, pianificatore)
+            if (pick != null) PickCrosshair(Modifier.align(Alignment.Center))
+            else if (mode == Mode.PLAN) PlanCrosshair(Modifier.align(Alignment.Center))
+
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                if (pick != null) {
+                    Box(Modifier.navigationBarsPadding()) { PickPanel(vm) }
+                } else {
                 if (mode == Mode.MAP || mode == Mode.NAV) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
                         SpeedWidget(fix?.kmh ?: 0f, road?.limit, road?.inferred == true, over, p.knots || p.vehicle == Vehicle.BOAT) { vm.open(Sheet.DASH) }
@@ -374,6 +374,7 @@ fun MainScreen(vm: MainVm) {
                     Mode.PLAN -> Box(Modifier.navigationBarsPadding()) { PlannerPanel(vm) }
                     else -> {}
                 }
+                }
             }
 
             // Avvisi brevi
@@ -409,6 +410,33 @@ fun MainScreen(vm: MainVm) {
             }
         }
 
+        // GPS spento o permesso negato: porta direttamente alle impostazioni giuste
+        val gpsOn by vm.gpsEnabled.collectAsState()
+        val denied by vm.locationDenied.collectAsState()
+        var gpsDismissed by remember { mutableStateOf(false) }
+        if ((!gpsOn || denied) && !gpsDismissed) {
+            AlertDialog(
+                onDismissRequest = { gpsDismissed = true },
+                title = { Text(if (denied) tr("Permesso posizione negato", "Location permission denied") else tr("GPS spento", "GPS is off"), fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        if (denied) tr("Senza il permesso di posizione Polaris non può guidarti. Apri le impostazioni dell'app › Autorizzazioni › Posizione › \"Consenti solo mentre l'app è in uso\" e \"Posizione precisa\".",
+                            "Without location permission Polaris can't guide you. Open app settings › Permissions › Location › \"Allow only while using the app\" and \"Precise location\".")
+                        else tr("Per navigare dalla tua posizione attiva la Geolocalizzazione del telefono. Ti porto direttamente all'impostazione.",
+                            "To navigate from your position, turn on the phone's Location. I'll take you straight to the setting.")
+                    )
+                },
+                confirmButton = {
+                    TextButton({
+                        gpsDismissed = true
+                        if (denied) Actions.openAppSettings(ctx) else Actions.openLocationSettings(ctx)
+                    }) { Text(if (denied) tr("Apri impostazioni app", "Open app settings") else tr("Attiva GPS", "Turn on GPS"), fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = { TextButton({ gpsDismissed = true }) { Text(tr("Più tardi", "Later")) } },
+            )
+        }
+        LaunchedEffect(gpsOn, denied) { if (gpsOn && !denied) gpsDismissed = false }
+
         // Possibile incidente: conto alla rovescia
         if (crash != null) CrashDialog(
             onCancel = { Core.crash.value = null },
@@ -418,6 +446,85 @@ fun MainScreen(vm: MainVm) {
                 Actions.dial(ctx, p.emergencyNumber)
             },
         )
+    }
+}
+
+/** Segnaposto fisso al centro: la punta indica esattamente il punto che verrà scelto. */
+@Composable
+fun PickCrosshair(modifier: Modifier = Modifier) {
+    val pal = LocalPal.current
+    androidx.compose.foundation.Canvas(modifier.size(width = 64.dp, height = 128.dp)) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val sw = 2.dp.toPx()
+        // mirino: anello + tacche
+        drawCircle(Color.Black.copy(alpha = 0.25f), 9.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy + 1.dp.toPx()))
+        drawCircle(Color.White, 7.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(sw * 2))
+        drawCircle(pal.danger, 7.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+        drawCircle(pal.danger, 1.8.dp.toPx(), androidx.compose.ui.geometry.Offset(cx, cy))
+        for ((dx, dy) in listOf(1f to 0f, -1f to 0f, 0f to 1f)) {
+            drawLine(pal.danger, androidx.compose.ui.geometry.Offset(cx + dx * 11.dp.toPx(), cy + dy * 11.dp.toPx()),
+                androidx.compose.ui.geometry.Offset(cx + dx * 18.dp.toPx(), cy + dy * 18.dp.toPx()), strokeWidth = sw)
+        }
+        // goccia sopra il mirino, con la punta sul centro
+        val w = 30.dp.toPx(); val r = w / 2f; val top = cy - 50.dp.toPx(); val tip = cy - 8.dp.toPx()
+        val drop = androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx, tip)
+            cubicTo(cx - r * 0.3f, tip - 8.dp.toPx(), cx - r, top + r * 1.6f, cx - r, top + r)
+            arcTo(androidx.compose.ui.geometry.Rect(cx - r, top, cx + r, top + w), 180f, 180f, false)
+            cubicTo(cx + r, top + r * 1.6f, cx + r * 0.3f, tip - 8.dp.toPx(), cx, tip)
+            close()
+        }
+        drawPath(drop, pal.route)
+        drawPath(drop, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(sw))
+        drawCircle(Color.White, r * 0.38f, androidx.compose.ui.geometry.Offset(cx, top + r))
+        drawLine(pal.route, androidx.compose.ui.geometry.Offset(cx, tip), androidx.compose.ui.geometry.Offset(cx, cy - 7.dp.toPx()), strokeWidth = sw)
+    }
+}
+
+/** Mirino discreto del pianificatore: dove verranno aggiunti o spostati i vertici. */
+@Composable
+fun PlanCrosshair(modifier: Modifier = Modifier) {
+    val pal = LocalPal.current
+    androidx.compose.foundation.Canvas(modifier.size(44.dp)) {
+        val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+        val sw = 2.dp.toPx()
+        for ((dx, dy) in listOf(1f to 0f, -1f to 0f, 0f to 1f, 0f to -1f)) {
+            drawLine(Color.White, androidx.compose.ui.geometry.Offset(c.x + dx * 6.dp.toPx(), c.y + dy * 6.dp.toPx()),
+                androidx.compose.ui.geometry.Offset(c.x + dx * 18.dp.toPx(), c.y + dy * 18.dp.toPx()), strokeWidth = sw * 2.2f)
+            drawLine(pal.text, androidx.compose.ui.geometry.Offset(c.x + dx * 6.dp.toPx(), c.y + dy * 6.dp.toPx()),
+                androidx.compose.ui.geometry.Offset(c.x + dx * 18.dp.toPx(), c.y + dy * 18.dp.toPx()), strokeWidth = sw)
+        }
+        drawCircle(pal.text, 2.dp.toPx(), c)
+    }
+}
+
+@Composable
+fun PickPanel(vm: MainVm) {
+    val pal = LocalPal.current
+    val target by vm.pick.collectAsState()
+    val name by vm.centerName.collectAsState()
+    val c by vm.centerLL.collectAsState()
+    Panel(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 0.dp, bottomEnd = 0.dp)) {
+        Text(
+            when (target) {
+                PickTarget.ORIGIN -> tr("Punto di partenza", "Start point")
+                PickTarget.DEST -> tr("Destinazione", "Destination")
+                PickTarget.STOP -> tr("Nuova tappa", "New stop")
+                PickTarget.PARKING -> tr("Posizione del veicolo", "Vehicle position")
+                else -> tr("Posizione del punto", "Point position")
+            },
+            color = pal.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+        )
+        Text(tr("Sposta la mappa: il punto è sotto il mirino rosso. Puoi anche toccare la mappa per centrarla.",
+            "Move the map: the point is under the red crosshair. You can also tap the map to center it."), color = pal.textDim, fontSize = 12.sp)
+        Text(name ?: tr("Cerco l'indirizzo…", "Looking up address…"), color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 8.dp), maxLines = 2)
+        c?.let { Text("${it}  ·  ${Geo.dms(it)}", color = pal.textDim, fontSize = 11.sp) }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryBtn(tr("Annulla", "Cancel"), Modifier.weight(1f)) { vm.cancelPick() }
+            PrimaryBtn(tr("Conferma punto", "Confirm point"), Modifier.weight(1.4f)) { vm.confirmPick() }
+        }
     }
 }
 

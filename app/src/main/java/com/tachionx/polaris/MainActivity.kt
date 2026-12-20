@@ -33,8 +33,11 @@ class MainActivity : ComponentActivity() {
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (res[Manifest.permission.ACCESS_FINE_LOCATION] == true || res[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            vm.locationDenied.value = false
             Core.location.start()
-        } else {
+            refreshGps()
+        } else if (res.containsKey(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            vm.locationDenied.value = true
             Core.toast(tr("Senza posizione la navigazione non può funzionare", "Navigation needs location permission"))
         }
     }
@@ -82,13 +85,39 @@ class MainActivity : ComponentActivity() {
         if (hasLocation()) Core.location.start()
     }
 
+    private val providers = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context?, i: Intent?) = refreshGps()
+    }
+
+    /** Aggiorna lo stato del GPS; se è appena stato acceso riavvia la lettura della posizione. */
+    private fun refreshGps() {
+        val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+        val on = runCatching { androidx.core.location.LocationManagerCompat.isLocationEnabled(lm) }.getOrDefault(true)
+        val wasOff = !vm.gpsEnabled.value
+        vm.gpsEnabled.value = on
+        if (hasLocation()) {
+            vm.locationDenied.value = false
+            if (on && wasOff) { Core.location.stop(); Core.location.start() }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         if (hasLocation()) Core.location.start()
+        refreshGps()
+        runCatching {
+            ContextCompat.registerReceiver(this, providers, android.content.IntentFilter(android.location.LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_EXPORTED)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshGps()
     }
 
     override fun onStop() {
         super.onStop()
+        runCatching { unregisterReceiver(providers) }
         // Risparmio batteria: il GPS resta acceso in background solo se serve
         val busy = Core.nav.state.value.active || Core.recorder.recording.value || Core.follow.value != null || Core.anchor.value != null
         if (!busy && !isChangingConfigurations) Core.location.stop()

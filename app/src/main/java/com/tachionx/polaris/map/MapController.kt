@@ -35,7 +35,7 @@ data class MapPalette(
 )
 
 /** Gestisce stile, sovrapposizioni (percorso, tracce, autovelox, POI) e camera della mappa. */
-class MapController(val map: MapLibreMap, private val density: Float) {
+class MapController(val map: MapLibreMap, private val density: Float, private val view: android.view.View) {
     var style: Style? = null
         private set
     private var currentStyleKey: String? = null
@@ -62,6 +62,7 @@ class MapController(val map: MapLibreMap, private val density: Float) {
         st.addImage("puck-arrow", arrowBitmap(pal.puck, pal.puckHalo))
         st.addImage("camera", cameraBitmap(pal.camera))
         st.addImage("parking", parkingBitmap())
+        st.addImage("pin", pinBitmap(pal.route))
         listOf("alt", "route", "maneuver", "rec", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "puck", "marker", "anchor")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
@@ -87,7 +88,13 @@ class MapController(val map: MapLibreMap, private val density: Float) {
         add(LineLayer("planned-l", "planned").withProperties(
             P.lineColor(pal.planned), P.lineWidth(dp(4f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(CircleLayer("planned-p", "planned-pts").withProperties(
-            P.circleRadius(dp(5f)), P.circleColor(0xFFFFFFFF.toInt()), P.circleStrokeColor(pal.planned), P.circleStrokeWidth(dp(2.5f))))
+            P.circleRadius(Expression.match(Expression.get("role"), Expression.literal(dp(5.5f)),
+                Expression.stop("start", dp(8f)), Expression.stop("end", dp(8f)), Expression.stop("sel", dp(10f)))),
+            P.circleColor(Expression.match(Expression.get("role"), Expression.color(0xFFFFFFFF.toInt()),
+                Expression.stop("start", Expression.color(0xFF2E9E57.toInt())),
+                Expression.stop("end", Expression.color(0xFFD8473F.toInt())),
+                Expression.stop("sel", Expression.color(0xFFFFC233.toInt())))),
+            P.circleStrokeColor(pal.planned), P.circleStrokeWidth(dp(2.5f))))
         add(CircleLayer("pois-c", "pois").withProperties(
             P.circleRadius(dp(7f)), P.circleColor(pal.poi), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(2f))))
         add(SymbolLayer("cameras-s", "cameras").withProperties(
@@ -95,9 +102,13 @@ class MapController(val map: MapLibreMap, private val density: Float) {
             P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(),
                 Expression.stop(9, 0.45f), Expression.stop(14, 0.75f), Expression.stop(17, 1.0f)))).withProperties(P.iconOpacity(0.95f)))
         add(CircleLayer("stops-c", "stops").withProperties(
-            P.circleRadius(dp(8f)), P.circleColor(pal.stop), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(3f))))
-        add(CircleLayer("marker-c", "marker").withProperties(
-            P.circleRadius(dp(9f)), P.circleColor(pal.route), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(3f))))
+            P.circleRadius(Expression.match(Expression.get("role"), Expression.literal(dp(7f)), Expression.stop("end", dp(9f)))),
+            P.circleColor(Expression.match(Expression.get("role"), Expression.color(pal.stop),
+                Expression.stop("start", Expression.color(0xFF2E9E57.toInt())),
+                Expression.stop("end", Expression.color(0xFFD8473F.toInt())))),
+            P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(3f))))
+        add(SymbolLayer("marker-s", "marker").withProperties(
+            P.iconImage("pin"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM)))
         add(CircleLayer("anchor-c", "anchor").withProperties(
             P.circleRadius(dp(6f)), P.circleColor(0xFFE5484D.toInt()), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(2f))))
         add(SymbolLayer("parking-s", "parking").withProperties(
@@ -149,8 +160,53 @@ class MapController(val map: MapLibreMap, private val density: Float) {
 
     fun setRecorded(pts: List<LL>) = set("rec", line(pts))
     fun setFollow(pts: List<LL>) = set("follow", line(pts))
-    fun setPlanned(pts: List<LL>, anchors: List<LL>) { set("planned", line(pts)); set("planned-pts", points(anchors)) }
-    fun setStops(pts: List<LL>) = set("stops", points(pts))
+    fun setPlanned(pts: List<LL>, anchors: List<LL>, selected: Int? = null) {
+        set("planned", line(pts))
+        set("planned-pts", FeatureCollection.fromFeatures(anchors.mapIndexed { i, a ->
+            Feature.fromGeometry(Point.fromLngLat(a.lon, a.lat)).also { f ->
+                f.addStringProperty("role", when {
+                    i == selected -> "sel"
+                    i == 0 -> "start"
+                    i == anchors.lastIndex -> "end"
+                    else -> "mid"
+                })
+            }
+        }))
+    }
+
+    /** Tappe: l'ultima è la destinazione (rossa); [startFirst] = la prima è una partenza scelta (verde). */
+    fun setStops(pts: List<LL>, startFirst: Boolean = false) {
+        set("stops", FeatureCollection.fromFeatures(pts.mapIndexed { i, a ->
+            Feature.fromGeometry(Point.fromLngLat(a.lon, a.lat)).also { f ->
+                f.addStringProperty("role", when {
+                    i == 0 && startFirst -> "start"
+                    i == pts.lastIndex -> "end"
+                    else -> "mid"
+                })
+            }
+        }))
+    }
+
+    /** Punto geografico esattamente al centro della mappa (dove sta il mirino). */
+    fun screenCenter(): LL {
+        val w = view.width
+        val h = view.height
+        if (w <= 0 || h <= 0) return center()
+        val ll = map.projection.fromScreenLocation(android.graphics.PointF(w / 2f, h / 2f))
+        return LL(ll.latitude, ll.longitude)
+    }
+
+    /** Indice del vertice entro [radiusDp] dal punto toccato, oppure null. */
+    fun vertexNear(anchors: List<LL>, tap: android.graphics.PointF, radiusDp: Float = 26f): Int? {
+        var best: Int? = null
+        var bestD = dp(radiusDp)
+        anchors.forEachIndexed { i, a ->
+            val p = map.projection.toScreenLocation(LatLng(a.lat, a.lon))
+            val d = Math.hypot((p.x - tap.x).toDouble(), (p.y - tap.y).toDouble()).toFloat()
+            if (d <= bestD) { bestD = d; best = i }
+        }
+        return best
+    }
     fun setPois(ps: List<Place>) = set("pois", points(ps.map { it.ll }))
     fun setCameras(cs: List<SpeedCamera>) = set("cameras", points(cs.map { it.ll }))
     fun setMarker(ll: LL?) = set("marker", points(listOfNotNull(ll)))
@@ -170,14 +226,14 @@ class MapController(val map: MapLibreMap, private val density: Float) {
 
     // ------------------------------ CAMERA ------------------------------
 
-    fun moveTo(ll: LL, zoom: Double? = null, bearing: Double? = null, tilt: Double? = null, durationMs: Int = 700, topPad: Double = 0.0) {
+    fun moveTo(ll: LL, zoom: Double? = null, bearing: Double? = null, tilt: Double? = null, durationMs: Int = 700, topPad: Double = 0.0, bottomPad: Double = 0.0) {
         val cur = map.cameraPosition
         val pos = CameraPosition.Builder()
             .target(LatLng(ll.lat, ll.lon))
             .zoom(zoom ?: cur.zoom)
             .bearing(bearing ?: cur.bearing)
             .tilt(tilt ?: cur.tilt)
-            .padding(0.0, topPad, 0.0, 0.0)
+            .padding(0.0, topPad, 0.0, bottomPad)
             .build()
         if (durationMs <= 0) map.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
         else map.easeCamera(CameraUpdateFactory.newCameraPosition(pos), durationMs)
@@ -220,6 +276,32 @@ class MapController(val map: MapLibreMap, private val density: Float) {
         p.strokeWidth = dp(2f)
         p.strokeJoin = Paint.Join.ROUND
         c.drawPath(path, p)
+        return bmp
+    }
+
+    /** Segnaposto a goccia: la punta indica il punto esatto. */
+    private fun pinBitmap(color: Int): Bitmap {
+        val w = dp(30f).toInt()
+        val h = dp(42f).toInt()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val r = w / 2f
+        val path = Path().apply {
+            moveTo(w / 2f, h.toFloat())
+            cubicTo(w * 0.42f, h * 0.80f, 0f, h * 0.62f, 0f, r)
+            arcTo(RectF(0f, 0f, w.toFloat(), w.toFloat()), 180f, 180f, false)
+            cubicTo(w.toFloat(), h * 0.62f, w * 0.58f, h * 0.80f, w / 2f, h.toFloat())
+            close()
+        }
+        p.color = color
+        c.drawPath(path, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = dp(2f)
+        p.color = 0xFFFFFFFF.toInt()
+        c.drawPath(path, p)
+        p.style = Paint.Style.FILL
+        c.drawCircle(w / 2f, r, r * 0.38f, p)
         return bmp
     }
 
