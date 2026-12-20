@@ -52,6 +52,8 @@ adb shell am start -a android.intent.action.VIEW -d "polaris://plan" $PKG
 sleep 3
 adb shell input tap 300 900; sleep 2; adb shell input tap 600 1100; sleep 2; adb shell input tap 800 800; sleep 8
 adb shell log -t POLTEST "SHOT 10_plan"; adb exec-out screencap -p > $OUT/10_plan.png
+adb shell run-as com.tachionx.polaris cat files/styles/sand_v2.json > $OUT/sand.json || true
+adb shell run-as com.tachionx.polaris cat files/styles/light_raw.json > $OUT/light_raw.json || true
 adb logcat -d > $OUT/logcat.txt
 grep -E "FATAL|AndroidRuntime|polaris" $OUT/logcat.txt | grep -iE "fatal|exception|error" | head -80 > $OUT/errors.txt
 grep -nE "POLTEST|Fatal signal|DEBUG   :|Mbgl|maplibre|MapLibre|AndroidRuntime" $OUT/logcat.txt | head -120 >> $OUT/errors.txt
