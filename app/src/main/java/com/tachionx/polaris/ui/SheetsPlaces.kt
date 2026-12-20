@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -122,7 +123,7 @@ fun SearchSheet(vm: MainVm) {
             SectionTitle(tr("Scorciatoie", "Shortcuts"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 Pill(tr("Scegli sulla mappa", "Pick on map"), emoji = "🎯") { vm.pick.value = PickTarget.DEST; vm.close(); Core.toast(tr("Tocca la mappa per scegliere la destinazione", "Tap the map to choose the destination")) }
-                vm.parking()?.let { Pill(tr("Torna all'auto", "Back to car"), emoji = "🅿️") { vm.backToParking() } }
+                vm.parking()?.let { Pill(tr("Torna al veicolo", "Back to vehicle"), emoji = "🅿️") { vm.backToParking() } }
                 Pill(tr("Itinerari salvati", "Saved itineraries"), emoji = "🗺️") { vm.open(Sheet.TRACKS) }
             }
         } else {
@@ -144,7 +145,37 @@ fun PlaceSheet(vm: MainVm) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
         Text(place.title, color = pal.text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         if (place.detail.isNotBlank()) Text(place.detail, color = pal.textDim, fontSize = 14.sp)
-        vm.myLL?.let { Text(Geo.formatDist(Geo.dist(it, place.ll)) + tr(" in linea d'aria", " as the crow flies"), color = pal.textDim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+        val fix by Core.location.fix.collectAsState()
+        val heading by Core.compass.heading.collectAsState()
+        fix?.let { f ->
+            val d = Geo.dist(f.ll, place.ll)
+            val brg = Geo.bearing(f.ll, place.ll)
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Freccia che indica dove si trova il luogo rispetto a dove punta il telefono
+                val rel = (brg - (heading ?: f.bearing ?: 0f).toDouble()).toFloat()
+                Text("➤", color = pal.accent, fontSize = 22.sp, modifier = Modifier.rotate(rel - 90f))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    Geo.formatDist(d) + tr(" in linea d'aria · direzione ", " as the crow flies · heading ") + "${Geo.cardinal(brg)} ${brg.toInt()}°",
+                    color = pal.textDim, fontSize = 13.sp,
+                )
+            }
+        }
+        if (place.kind == "parking") {
+            vm.parkingTime.value?.let { t -> Text(tr("Salvato alle ", "Saved at ") + Geo.formatClock(t), color = pal.textDim, fontSize = 12.sp) }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryBtn(tr("Portami a piedi", "Walk me there"), Modifier.weight(1f)) { vm.backToParking() }
+                SecondaryBtn(tr("Naviga", "Navigate"), Modifier.weight(0.7f)) { vm.navigateTo(place) }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryBtn(tr("Sposta qui (posizione attuale)", "Move here (current)"), Modifier.weight(1.3f)) { vm.saveParking(); vm.showParking() }
+                SecondaryBtn(tr("Rimuovi", "Remove"), Modifier.weight(0.7f)) { vm.clearParking() }
+            }
+            Text(tr("Il puntatore sulla mappa ruota con la bussola: segui la freccia anche senza avviare un percorso.",
+                "The map pointer turns with the compass: follow the arrow even without starting a route."),
+                color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+            return@Column
+        }
         place.tags["phone"]?.let { ph -> Text("📞 $ph", color = pal.accent, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp).clickable { Actions.dial(ctx, ph) }) }
         place.tags["website"]?.let { Text("🌐 $it", color = pal.textDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -155,6 +186,9 @@ fun PlaceSheet(vm: MainVm) {
             if (!nav.active) SecondaryBtn(tr("Parti da qui", "Start here"), Modifier.weight(1f)) { vm.setOrigin(place); if (vm.destinations.value.isEmpty()) Core.toast(tr("Ora scegli la destinazione", "Now choose the destination")); vm.open(Sheet.SEARCH) }
             SecondaryBtn(tr("Condividi", "Share"), Modifier.weight(1f)) { Actions.shareText(ctx, "${place.title}\n" + Actions.positionText(place.ll).substringAfter('\n')) }
             SecondaryBtn(tr("Coordinate", "Coords"), Modifier.weight(1f)) { Actions.copy(ctx, place.ll.toString()) }
+        }
+        if (place.kind == "pin") SecondaryBtn("🅿️ " + tr("Segna qui il parcheggio", "Mark parking here"), Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            vm.saveParking(place.ll); vm.close()
         }
     }
 }

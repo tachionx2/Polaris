@@ -15,6 +15,17 @@ fix 45.0703 7.6869
 adb shell am start -n $PKG/.MainActivity
 sleep 25; fix 45.0705 7.6870; sleep 10
 adb shell log -t POLTEST "SHOT 01_map"; adb exec-out screencap -p > $OUT/01_map.png
+# parcheggio: salva, spostati di ~300 m, mostra veicolo e posizione insieme
+adb shell am start -a android.intent.action.VIEW -d "polaris://parking?save=1" $PKG
+sleep 3
+fix 45.0725 7.6900; sleep 4; fix 45.0727 7.6903; sleep 6
+adb shell am start -a android.intent.action.VIEW -d "polaris://parking" $PKG
+sleep 6
+adb shell log -t POLTEST "SHOT 01b_parking"; adb exec-out screencap -p > $OUT/01b_parking.png
+adb shell input keyevent 4; sleep 2
+# tocco sul pulsante "posizione attuale" e poi sulla bussola (nord/direzione)
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > $OUT/ui.xml
+fix 45.0703 7.6869; sleep 3
 # scheda ricerca
 adb shell input tap 540 200; sleep 4
 adb shell log -t POLTEST "SHOT 02_search"; adb exec-out screencap -p > $OUT/02_search.png

@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
             "plan" -> vm.startPlanner()
             "record" -> vm.toggleRecording()
             "where" -> Core.speakWhereAmI()
+            "parking" -> if (u.getQueryParameter("save") == "1") vm.saveParking() else vm.showParking()
             "sos" -> vm.open(com.tachionx.polaris.ui.Sheet.SOS)
             "theme" -> {
                 val d = u.getQueryParameter("dark")

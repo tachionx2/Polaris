@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Search
@@ -98,6 +99,15 @@ fun MainScreen(vm: MainVm) {
     val where by Core.where.collectAsState()
     val pick by vm.pick.collectAsState()
     val compassHeading by Core.compass.heading.collectAsState()
+    val mapBearing by vm.mapBearing.collectAsState()
+    val navNorthUp by vm.navNorthUp.collectAsState()
+    val parkingSpot by vm.parkingSpot.collectAsState()
+    // Bussola attiva mentre l'app è visibile: orienta il puntatore anche da fermi / a piedi
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        Core.compass.start()
+        onDispose { Core.compass.stop() }
+    }
+    val headingKey = compassHeading?.let { (it / 4f).toInt() }
     val ctx = LocalContext.current
     val density = LocalDensity.current.density
     val screenH = LocalConfiguration.current.screenHeightDp * density
@@ -123,13 +133,18 @@ fun MainScreen(vm: MainVm) {
     var lastRouteTrim by remember { mutableIntStateOf(-100) }
     var lastManeuver by remember { mutableIntStateOf(-2) }
     var centeredOnce by remember { mutableStateOf(false) }
-    LaunchedEffect(fix, nav.snapped, ready, follow, mode, overview, headingUp) {
+    LaunchedEffect(fix, nav.snapped, ready, follow, mode, overview, headingUp, navNorthUp, headingKey) {
         val m = vm.map ?: return@LaunchedEffect
         val f = fix ?: return@LaunchedEffect
         val navOn = mode == Mode.NAV && nav.active
         val usePos = if (navOn && !nav.offRoute && nav.snapped != null) nav.snapped!! else f.ll
-        val bearing = if (navOn && f.kmh > 3 && nav.snappedBearing != null && !nav.offRoute) nav.snappedBearing!!.toFloat()
-        else f.bearing ?: compassHeading
+        // In movimento: direzione GPS/percorso. Da fermi o a piedi lenti: bussola del telefono.
+        val moving = f.kmh > 6f
+        val bearing = when {
+            navOn && moving && nav.snappedBearing != null && !nav.offRoute -> nav.snappedBearing!!.toFloat()
+            moving && f.bearing != null -> f.bearing
+            else -> compassHeading ?: f.bearing
+        }
         m.setPuck(usePos, bearing, f.accuracy)
         if (!centeredOnce) { centeredOnce = true; m.moveTo(f.ll, 15.5, durationMs = 0); return@LaunchedEffect }
         if (!follow || mode == Mode.PLAN || mode == Mode.PREVIEW) return@LaunchedEffect
@@ -139,7 +154,9 @@ fun MainScreen(vm: MainVm) {
             if (p.autoZoomTurns && near && f.kmh < p.autoZoomBelowKmh && nav.next != null) {
                 zoom = if (nav.distToNext < 70) 18.7 else 18.1
             }
-            m.moveTo(usePos, zoom, bearing?.toDouble() ?: 0.0, if (p.tilt3d) 55.0 else 0.0, 900, topPad = screenH * 0.42)
+            val navBearing = if (navNorthUp) 0.0 else (bearing?.toDouble() ?: 0.0)
+            val tilt = if (p.tilt3d && !navNorthUp) 55.0 else 0.0
+            m.moveTo(usePos, zoom, navBearing, tilt, 900, topPad = if (navNorthUp) screenH * 0.15 else screenH * 0.42)
         } else if (!overview) {
             m.moveTo(usePos, null, if (headingUp) (bearing?.toDouble() ?: 0.0) else 0.0, 0.0, 700)
         }
@@ -163,6 +180,7 @@ fun MainScreen(vm: MainVm) {
         vm.map?.setCameras(if (p.cameraAlerts && Core.camerasAllowed) cameras else emptyList())
     }
     LaunchedEffect(recPts.size, ready) { vm.map?.setRecorded(recPts.map { it.ll }) }
+    LaunchedEffect(parkingSpot, ready) { vm.map?.setParking(parkingSpot) }
     LaunchedEffect(nav.arrived) { if (nav.arrived) { delay(8000); if (Core.nav.state.value.arrived) vm.endNav() } }
 
     PolarisTheme(pal) {
@@ -205,6 +223,8 @@ fun MainScreen(vm: MainVm) {
                             })
                         }
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (parkingSpot != null) Pill(tr("Il mio veicolo", "My vehicle"), emoji = "🅿️") { vm.showParking() }
+                            else Pill(tr("Parcheggio qui", "Park here"), emoji = "🅿️") { vm.saveParking() }
                             listOf("fuel", "cafe", "food", "parking", "super", "pharmacy", "hospital", "sight").forEach { id ->
                                 Overpass.categories.firstOrNull { it.id == id }?.let { c ->
                                     if (c.id == "fuel") Pill(c.label, emoji = c.emoji) { vm.loadFuel() }
@@ -255,22 +275,50 @@ fun MainScreen(vm: MainVm) {
                     Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = if (mode == Mode.NAV) 120.dp else 40.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val mapBearing = vm.map?.map?.cameraPosition?.bearing?.toFloat() ?: 0f
-                    Box(Modifier.size(48.dp).satin(pal, CircleShape).combinedClickable(
-                        onClick = { vm.headingUp.value = !headingUp; vm.followUser.value = true },
+                    // Bussola: ago verso il Nord della mappa. Tocco = alterna "Nord in alto" / "Direzione di marcia".
+                    val navOn = mode == Mode.NAV
+                    val travelUp = if (navOn) !navNorthUp else headingUp
+                    Box(Modifier.size(52.dp).satin(pal, CircleShape).combinedClickable(
+                        onClick = {
+                            if (navOn) {
+                                vm.navNorthUp.value = !navNorthUp
+                                Core.toast(if (!navNorthUp) tr("Nord in alto", "North up") else tr("Direzione di marcia", "Heading up"))
+                            } else if (!headingUp && Math.abs(mapBearing) > 1f && !follow) {
+                                vm.map?.moveTo(vm.map!!.center(), bearing = 0.0, tilt = 0.0)
+                            } else {
+                                vm.headingUp.value = !headingUp
+                                Core.toast(if (headingUp) tr("Nord in alto", "North up") else tr("Direzione di marcia", "Heading up"))
+                            }
+                            vm.followUser.value = true
+                        },
                         onLongClick = { vm.open(Sheet.DASH) },
                     ), contentAlignment = Alignment.Center) {
-                        Text("▲", color = pal.danger, fontSize = 18.sp, modifier = Modifier.rotate(-mapBearing))
-                        Text(if (headingUp) "↻" else "N", color = pal.textDim, fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.rotate(-mapBearing)) {
+                            Text("▲", color = pal.danger, fontSize = 16.sp, lineHeight = 16.sp)
+                            Text("▼", color = pal.textDim, fontSize = 11.sp, lineHeight = 11.sp)
+                        }
+                        Text(if (travelUp) "↑" else "N", color = pal.text, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 7.dp))
                     }
                     RoundBtn(Icons.Filled.Layers, tr("Mappa", "Map")) { vm.open(Sheet.LAYERS) }
                     RoundBtn(Icons.Filled.Info, tr("Dove sono", "Where am I"), onLong = { vm.open(Sheet.DASH) }) { Core.speakWhereAmI(); vm.open(Sheet.DASH) }
                     if (mode == Mode.NAV) RoundBtn(if (p.voice) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, tr("Voce", "Voice")) {
                         vm.settings.update { it.copy(voice = !it.voice) }
                     }
-                    if (!follow || overview) RoundBtn(Icons.Filled.MyLocation, tr("Centra", "Recenter"), tint = pal.accent) {
-                        vm.followUser.value = true; vm.overview.value = false
-                        fix?.let { vm.map?.moveTo(it.ll, if (mode == Mode.NAV) null else 16.0) }
+                    if (mode != Mode.PLAN || !follow) {
+                        // Posizione attuale: sempre disponibile; evidenziato quando la mappa ti segue
+                        val following = follow && !overview
+                        RoundBtn(
+                            if (following) Icons.Filled.MyLocation else Icons.Filled.LocationSearching,
+                            tr("La mia posizione", "My location"),
+                            tint = if (following) pal.accent else pal.text,
+                        ) {
+                            vm.followUser.value = true; vm.overview.value = false
+                            fix?.let { f ->
+                                val z = vm.map?.map?.cameraPosition?.zoom ?: 16.0
+                                vm.map?.moveTo(f.ll, if (mode == Mode.NAV) null else if (z < 14.5) 16.5 else null, durationMs = 600)
+                            } ?: Core.toast(tr("In attesa del segnale GPS…", "Waiting for GPS signal…"))
+                        }
                     }
                 }
             }

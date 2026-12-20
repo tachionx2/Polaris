@@ -61,7 +61,8 @@ class MapController(val map: MapLibreMap, private val density: Float) {
     private fun install(st: Style, pal: MapPalette) {
         st.addImage("puck-arrow", arrowBitmap(pal.puck, pal.puckHalo))
         st.addImage("camera", cameraBitmap(pal.camera))
-        listOf("alt", "route", "maneuver", "rec", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "puck", "marker", "anchor")
+        st.addImage("parking", parkingBitmap())
+        listOf("alt", "route", "maneuver", "rec", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "puck", "marker", "anchor")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
         fun add(l: Layer) = st.addLayer(l)
@@ -99,6 +100,8 @@ class MapController(val map: MapLibreMap, private val density: Float) {
             P.circleRadius(dp(9f)), P.circleColor(pal.route), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(3f))))
         add(CircleLayer("anchor-c", "anchor").withProperties(
             P.circleRadius(dp(6f)), P.circleColor(0xFFE5484D.toInt()), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(2f))))
+        add(SymbolLayer("parking-s", "parking").withProperties(
+            P.iconImage("parking"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM)))
         add(CircleLayer("puck-acc", "puck").withProperties(
             P.circleRadius(Expression.get("accPx")), P.circleColor(pal.puck), P.circleOpacity(0.12f)))
         add(SymbolLayer("puck-s", "puck").withProperties(
@@ -152,6 +155,7 @@ class MapController(val map: MapLibreMap, private val density: Float) {
     fun setCameras(cs: List<SpeedCamera>) = set("cameras", points(cs.map { it.ll }))
     fun setMarker(ll: LL?) = set("marker", points(listOfNotNull(ll)))
     fun setAnchor(ll: LL?) = set("anchor", points(listOfNotNull(ll)))
+    fun setParking(ll: LL?) = set("parking", points(listOfNotNull(ll)))
 
     fun setPuck(ll: LL?, bearing: Float?, accuracyM: Float) {
         lastPuck[0] = ll; lastPuck[1] = bearing; lastPuck[2] = accuracyM
@@ -216,6 +220,32 @@ class MapController(val map: MapLibreMap, private val density: Float) {
         p.strokeWidth = dp(2f)
         p.strokeJoin = Paint.Join.ROUND
         c.drawPath(path, p)
+        return bmp
+    }
+
+    /** Segnaposto blu con la "P" del parcheggio. */
+    private fun parkingBitmap(): Bitmap {
+        val w = dp(38f).toInt()
+        val h = dp(48f).toInt()
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val pin = Path().apply {
+            moveTo(w / 2f, h.toFloat())
+            lineTo(w * 0.30f, h * 0.70f)
+            lineTo(w * 0.70f, h * 0.70f)
+            close()
+        }
+        p.color = 0xFFFFFFFF.toInt()
+        c.drawPath(pin, p)
+        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h * 0.78f), dp(9f), dp(9f), p)
+        p.color = 0xFF1E5AA8.toInt()
+        c.drawRoundRect(RectF(dp(3f), dp(3f), w - dp(3f), h * 0.78f - dp(3f)), dp(7f), dp(7f), p)
+        p.color = 0xFFFFFFFF.toInt()
+        p.textAlign = Paint.Align.CENTER
+        p.textSize = dp(25f)
+        p.isFakeBoldText = true
+        c.drawText("P", w / 2f, h * 0.39f + dp(9f), p)
         return bmp
     }
 

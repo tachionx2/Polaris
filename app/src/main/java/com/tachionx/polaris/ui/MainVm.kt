@@ -73,6 +73,10 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     val followUser = MutableStateFlow(true)
     val headingUp = MutableStateFlow(false)
     val overview = MutableStateFlow(false)
+    /** In navigazione: false = direzione di marcia (predefinito), true = Nord in alto. */
+    val navNorthUp = MutableStateFlow(false)
+    /** Rotazione attuale della mappa (gradi), per l'ago della bussola. */
+    val mapBearing = MutableStateFlow(0f)
 
     // Pianificatore off-road
     val planAnchors = MutableStateFlow<List<LL>>(emptyList())
@@ -97,6 +101,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     val marine = MutableStateFlow<com.tachionx.polaris.net.MarineNow?>(null)
 
     val myLL: LL? get() = Core.location.fix.value?.ll
+
+    init { loadParking() }
 
     fun open(s: Sheet) { sheet.value = s }
     fun close() { sheet.value = Sheet.NONE }
@@ -260,6 +266,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelPreview() {
+        restoreVehicleAfterWalk()
         mode.value = Mode.MAP
         routes.value = emptyList()
         destinations.value = emptyList()
@@ -285,6 +292,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun endNav() {
         Core.nav.stop()
+        restoreVehicleAfterWalk()
         map?.setRoute(null)
         map?.setManeuver(null, null)
         map?.setStops(emptyList())
@@ -608,23 +616,67 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------ PARCHEGGIO / ANCORA ------------------------------
 
-    fun saveParking() {
-        val f = myLL ?: return
-        settings.putString("parking", "${f.lat},${f.lon},${System.currentTimeMillis()}")
-        Core.toast(tr("Posizione del parcheggio salvata", "Parking spot saved"))
+    /** Posizione salvata del veicolo (mostrata sempre sulla mappa con l'icona P). */
+    val parkingSpot = MutableStateFlow<LL?>(null)
+    val parkingTime = MutableStateFlow<Long?>(null)
+    private var vehicleBeforeParkingWalk: Vehicle? = null
+
+    private fun loadParking() {
+        val parts = settings.getString("parking")?.split(',')
+        val lat = parts?.getOrNull(0)?.toDoubleOrNull()
+        val lon = parts?.getOrNull(1)?.toDoubleOrNull()
+        parkingSpot.value = if (lat != null && lon != null) LL(lat, lon) else null
+        parkingTime.value = parts?.getOrNull(2)?.toLongOrNull()
     }
 
-    fun parking(): LL? = settings.getString("parking")?.split(',')?.let {
-        val lat = it.getOrNull(0)?.toDoubleOrNull(); val lon = it.getOrNull(1)?.toDoubleOrNull()
-        if (lat != null && lon != null) LL(lat, lon) else null
+    fun saveParking(at: LL? = null) {
+        val f = at ?: myLL ?: run { Core.toast(tr("Posizione GPS non ancora disponibile", "GPS position not available yet")); return }
+        val now = System.currentTimeMillis()
+        settings.putString("parking", "${f.lat},${f.lon},$now")
+        parkingSpot.value = f
+        parkingTime.value = now
+        map?.setParking(f)
+        Core.voice.vibrate()
+        Core.toast(tr("🅿️ Parcheggio salvato", "🅿️ Parking spot saved"))
+    }
+
+    fun clearParking() {
+        settings.putString("parking", null)
+        parkingSpot.value = null
+        parkingTime.value = null
+        map?.setParking(null)
+        close()
+        Core.toast(tr("Parcheggio rimosso", "Parking removed"))
+    }
+
+    fun parking(): LL? = parkingSpot.value
+
+    /** Mostra il veicolo sulla mappa insieme alla tua posizione, senza avviare la navigazione. */
+    fun showParking() {
+        val p = parkingSpot.value ?: run { Core.toast(tr("Nessun parcheggio salvato", "No parking saved")); return }
+        selected.value = Place(tr("Il mio veicolo", "My vehicle"), "", p, "parking")
+        sheet.value = Sheet.PLACE
+        followUser.value = false
+        val me = myLL
+        if (me != null && Geo.dist(me, p) > 30) map?.fit(listOf(me, p), padPx = 160, bottomPx = 420) else map?.moveTo(p, 17.5)
     }
 
     fun backToParking() {
-        val p = parking() ?: run { Core.toast(tr("Nessun parcheggio salvato", "No parking saved")); return }
+        val p = parkingSpot.value ?: run { Core.toast(tr("Nessun parcheggio salvato", "No parking saved")); return }
         val prev = settings.value.vehicle
-        settings.update { it.copy(vehicle = Vehicle.FOOT) }
-        navigateTo(Place(tr("Il mio parcheggio", "My parking"), "", p))
-        Core.toast(tr("Modalità a piedi (era: ${prev.label})", "Walking mode (was: ${prev.label})"))
+        if (prev != Vehicle.FOOT) {
+            vehicleBeforeParkingWalk = prev
+            settings.update { it.copy(vehicle = Vehicle.FOOT) }
+        }
+        destinations.value = listOf(Stop(p, tr("Il mio veicolo", "My vehicle"), "🅿️"))
+        origin.value = null
+        planRoute()
+    }
+
+    /** Dopo il ritorno a piedi al veicolo, ripristina il mezzo usato prima. */
+    private fun restoreVehicleAfterWalk() {
+        vehicleBeforeParkingWalk?.let { v -> settings.update { it.copy(vehicle = v) } }
+        vehicleBeforeParkingWalk = null
     }
 
     fun toggleAnchor(radius: Double = 40.0) {

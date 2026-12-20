@@ -66,12 +66,18 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
             map.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) vm.followUser.value = false
             }
+            map.addOnCameraMoveListener {
+                val b = map.cameraPosition.bearing.toFloat()
+                if (Math.abs(b - vm.mapBearing.value) > 0.5f) vm.mapBearing.value = b
+            }
+            map.addOnCameraIdleListener { vm.mapBearing.value = map.cameraPosition.bearing.toFloat() }
             map.addOnMapClickListener { latLng ->
                 val ll = LL(latLng.latitude, latLng.longitude)
                 val pt = map.projection.toScreenLocation(latLng)
                 when {
                     vm.pick.value != null -> vm.onMapPick(ll)
                     vm.mode.value == Mode.PLAN -> vm.planTap(ll)
+                    map.queryRenderedFeatures(pt, "parking-s").isNotEmpty() -> vm.showParking()
                     map.queryRenderedFeatures(pt, "pois-c").isNotEmpty() -> {
                         vm.pois.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { vm.showPlace(it) }
                     }
