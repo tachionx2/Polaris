@@ -46,8 +46,8 @@ class Voice(private val ctx: Context) : TextToSpeech.OnInitListener {
     }
 
     fun beep(times: Int = 1) {
-        tone ?: return
-        runCatching { tone.startTone(if (times > 1) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, 180) }
+        val t = tone ?: return
+        runCatching { t.startTone(if (times > 1) ToneGenerator.TONE_PROP_BEEP2 else ToneGenerator.TONE_PROP_BEEP, 180) }
     }
 
     fun alarm() {

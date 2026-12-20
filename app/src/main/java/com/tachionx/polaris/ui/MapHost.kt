@@ -1,0 +1,110 @@
+package com.tachionx.polaris.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.tachionx.polaris.Core
+import com.tachionx.polaris.data.tr
+import com.tachionx.polaris.map.MapController
+import com.tachionx.polaris.util.Geo
+import com.tachionx.polaris.util.LL
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+
+@Composable
+fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val density = LocalDensity.current.density
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val mapView = remember { MapView(ctx).apply { onCreate(null) } }
+
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose {
+            lifecycle.removeObserver(obs)
+            mapView.onStop()
+            mapView.onDestroy()
+            vm.map = null
+            ready.value = false
+        }
+    }
+
+    LaunchedEffect(mapView) {
+        mapView.getMapAsync { map ->
+            val c = MapController(map, density)
+            map.uiSettings.isCompassEnabled = false
+            map.uiSettings.isLogoEnabled = false
+            map.uiSettings.isAttributionEnabled = true
+            map.uiSettings.setAttributionMargins(
+                (12 * density).toInt(), 0, 0, (4 * density).toInt()
+            )
+            val start = Core.location.fix.value?.ll ?: LL(42.5, 12.5)
+            map.cameraPosition = CameraPosition.Builder()
+                .target(LatLng(start.lat, start.lon))
+                .zoom(if (Core.location.fix.value != null) 15.5 else 5.2)
+                .build()
+            map.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) vm.followUser.value = false
+            }
+            map.addOnMapClickListener { latLng ->
+                val ll = LL(latLng.latitude, latLng.longitude)
+                val pt = map.projection.toScreenLocation(latLng)
+                when {
+                    vm.pick.value != null -> vm.onMapPick(ll)
+                    vm.mode.value == Mode.PLAN -> vm.planTap(ll)
+                    map.queryRenderedFeatures(pt, "pois-c").isNotEmpty() -> {
+                        vm.pois.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { vm.showPlace(it) }
+                    }
+                    map.queryRenderedFeatures(pt, "cameras-s").isNotEmpty() -> {
+                        Core.cameras.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { cam ->
+                            Core.toast("📷 ${cam.kind}" + (cam.maxspeed?.let { " · ${tr("limite", "limit")} $it km/h" } ?: ""))
+                        }
+                    }
+                    vm.sheet.value != Sheet.NONE -> vm.close()
+                }
+                true
+            }
+            map.addOnMapLongClickListener { latLng ->
+                if (vm.mode.value != Mode.PLAN) vm.placeAt(LL(latLng.latitude, latLng.longitude))
+                true
+            }
+            vm.map = c
+            ready.value = true
+        }
+    }
+
+    AndroidView(factory = { mapView }, modifier = modifier)
+}
+
+/** Zoom base in funzione della velocità: più veloce = più lontano. */
+fun zoomForSpeed(kmh: Float): Double = when {
+    kmh < 15 -> 17.6
+    kmh < 35 -> 17.1
+    kmh < 60 -> 16.5
+    kmh < 90 -> 15.9
+    kmh < 115 -> 15.3
+    else -> 14.8
+}
+
+@Suppress("unused")
+fun MapController.ensure(): MapController = this

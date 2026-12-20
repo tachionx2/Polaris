@@ -1,61 +1,146 @@
 package com.tachionx.polaris
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
-import org.maplibre.android.offline.OfflineManager
-import org.maplibre.android.offline.OfflineRegion
-import org.maplibre.android.offline.OfflineRegionError
-import org.maplibre.android.offline.OfflineRegionStatus
-import org.maplibre.android.offline.OfflineTilePyramidRegionDefinition
-import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.android.style.layers.LineLayer
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.geojson.FeatureCollection
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.tachionx.polaris.data.tr
+import com.tachionx.polaris.map.MapStyles
+import com.tachionx.polaris.net.Geocoder
+import com.tachionx.polaris.net.Place
+import com.tachionx.polaris.ui.MainScreen
+import com.tachionx.polaris.ui.MainVm
+import com.tachionx.polaris.ui.Mode
+import com.tachionx.polaris.util.LL
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            AndroidView(factory = { ctx ->
-                MapView(ctx).apply {
-                    onCreate(null)
-                    getMapAsync { map ->
-                        map.setStyle(Style.Builder().fromUri("https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json")) { st ->
-                            st.addSource(GeoJsonSource("r", FeatureCollection.fromFeatures(emptyList())))
-                            st.addLayer(LineLayer("r", "r").withProperties(PropertyFactory.lineWidth(4f)))
-                        }
-                        map.cameraPosition = CameraPosition.Builder().target(LatLng(45.0, 7.0)).zoom(10.0).padding(0.0, 300.0, 0.0, 0.0).build()
-                    }
-                }
-            }, modifier = Modifier.fillMaxSize())
+    private val vm: MainVm by viewModels()
+
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        if (res[Manifest.permission.ACCESS_FINE_LOCATION] == true || res[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            Core.location.start()
+        } else {
+            Core.toast(tr("Senza posizione la navigazione non può funzionare", "Navigation needs location permission"))
         }
-        val om = OfflineManager.getInstance(this)
-        om.setOfflineMapboxTileCountLimit(100000)
-        val def = OfflineTilePyramidRegionDefinition("u", LatLngBounds.from(46.0, 8.0, 45.0, 7.0), 5.0, 14.0, 2f)
-        om.createOfflineRegion(def, ByteArray(0), object : OfflineManager.CreateOfflineRegionCallback {
-            override fun onCreate(offlineRegion: OfflineRegion) {
-                offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
-                    override fun onStatusChanged(status: OfflineRegionStatus) { status.completedResourceCount; status.requiredResourceCount; status.isComplete; status.completedResourceSize }
-                    override fun onError(error: OfflineRegionError) {}
-                    override fun mapboxTileCountLimitExceeded(limit: Long) {}
-                })
-                offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        MapStyles.init(filesDir)
+        setContent { MainScreen(vm) }
+        askPermissions()
+        handleIntent(intent)
+
+        // Schermo acceso durante navigazione/registrazione (se attivo nelle impostazioni)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(Core.nav.state, Core.recorder.recording, vm.mode, Core.settings.state) { n, r, m, p ->
+                    p.keepScreenOn && (n.active || r || m == Mode.HUD || m == Mode.PLAN)
+                }.collect { on ->
+                    if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
             }
-            override fun onError(error: String) {}
-        })
-        om.listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
-            override fun onList(offlineRegions: Array<OfflineRegion>?) { offlineRegions?.forEach { it.metadata; it.id; it.delete(object : OfflineRegion.OfflineRegionDeleteCallback { override fun onDelete() {}; override fun onError(error: String) {} }) } }
-            override fun onError(error: String) {}
-        })
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.mode.collect { m ->
+                    val lp = window.attributes
+                    lp.screenBrightness = if (m == Mode.HUD) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                    window.attributes = lp
+                }
+            }
+        }
+    }
+
+    private fun hasLocation() = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun askPermissions() {
+        val req = mutableListOf<String>()
+        if (!hasLocation()) { req += Manifest.permission.ACCESS_FINE_LOCATION; req += Manifest.permission.ACCESS_COARSE_LOCATION }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) req += Manifest.permission.POST_NOTIFICATIONS
+        if (req.isNotEmpty()) permissions.launch(req.toTypedArray())
+        if (hasLocation()) Core.location.start()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (hasLocation()) Core.location.start()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Risparmio batteria: il GPS resta acceso in background solo se serve
+        val busy = Core.nav.state.value.active || Core.recorder.recording.value || Core.follow.value != null || Core.anchor.value != null
+        if (!busy && !isChangingConfigurations) Core.location.stop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun displayName(uri: Uri): String? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+
+    private fun handleIntent(i: Intent?) {
+        i ?: return
+        val data: Uri? = when (i.action) {
+            Intent.ACTION_VIEW -> i.data
+            Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM)
+            else -> null
+        }
+        if (i.action == Intent.ACTION_SEND && data == null) {
+            // testo condiviso (es. un indirizzo o un link di mappe)
+            i.getStringExtra(Intent.EXTRA_TEXT)?.let { text -> openText(text) }
+            return
+        }
+        data ?: return
+        if (data.scheme == "geo") { openGeo(data); return }
+        if (data.scheme == "content" || data.scheme == "file") vm.importUri(data, displayName(data))
+        setIntent(Intent())
+    }
+
+    private fun openGeo(u: Uri) {
+        val ssp = u.schemeSpecificPart ?: return
+        val coords = ssp.substringBefore('?')
+        val q = u.getQueryParameter("q")
+        val ll = Geocoder.parseCoordinates(coords)?.takeIf { it.lat != 0.0 || it.lon != 0.0 }
+            ?: q?.let { Geocoder.parseCoordinates(it.substringBefore('(')) }
+        if (ll != null) vm.showPlace(Place(q?.substringAfter('(', "")?.removeSuffix(")")?.ifBlank { null } ?: tr("Punto condiviso", "Shared point"), ll.toString(), ll))
+        else if (q != null) openText(q)
+    }
+
+    private fun openText(text: String) {
+        Regex("""(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)""").find(text)?.let { m ->
+            val ll = LL(m.groupValues[1].toDouble(), m.groupValues[2].toDouble())
+            vm.showPlace(Place(tr("Punto condiviso", "Shared point"), ll.toString(), ll))
+            return
+        }
+        vm.onQuery(text.lines().firstOrNull { it.isNotBlank() }?.take(120) ?: return)
+        vm.open(com.tachionx.polaris.ui.Sheet.SEARCH)
     }
 }

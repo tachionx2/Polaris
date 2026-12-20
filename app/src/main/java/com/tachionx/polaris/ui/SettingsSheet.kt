@@ -1,0 +1,173 @@
+package com.tachionx.polaris.ui
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tachionx.polaris.Core
+import com.tachionx.polaris.data.Fuel
+import com.tachionx.polaris.data.HudFlip
+import com.tachionx.polaris.data.Prefs
+import com.tachionx.polaris.data.RouteMode
+import com.tachionx.polaris.data.ThemeMode
+import com.tachionx.polaris.data.Vehicle
+import com.tachionx.polaris.data.tr
+import java.util.Locale
+
+@Composable
+private fun Toggle(title: String, sub: String? = null, value: Boolean, onChange: (Boolean) -> Unit) {
+    val pal = LocalPal.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = pal.text, fontSize = 15.sp)
+            if (sub != null) Text(sub, color = pal.textDim, fontSize = 12.sp)
+        }
+        Switch(value, onChange)
+    }
+}
+
+@Composable
+private fun <T> Choice(items: List<T>, selected: T, label: (T) -> String, emoji: (T) -> String? = { null }, onPick: (T) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEach { Pill(label(it), selected = it == selected, emoji = emoji(it)) { onPick(it) } }
+    }
+}
+
+@Composable
+private fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int = 0, fmt: (Float) -> String, onChange: (Float) -> Unit) {
+    val pal = LocalPal.current
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Row { Text(title, color = pal.text, fontSize = 15.sp, modifier = Modifier.weight(1f)); Text(fmt(value), color = pal.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+        Slider(value, onChange, valueRange = range, steps = steps)
+    }
+}
+
+@Composable
+private fun Field(title: String, value: String, number: Boolean = false, onChange: (String) -> Unit) {
+    var v by remember { mutableStateOf(value) }
+    OutlinedTextField(
+        v, { v = it; onChange(it) }, label = { Text(title) }, singleLine = true,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(14.dp),
+        keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
+    )
+}
+
+@Composable
+fun SettingsSheet(vm: MainVm) {
+    val pal = LocalPal.current
+    val p by vm.settings.state.collectAsState()
+    val ctx = LocalContext.current
+    fun up(f: (Prefs) -> Prefs) = vm.settings.update(f)
+    val smsPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (!ok) Core.toast(tr("Senza permesso SMS si aprirà l'app Messaggi già compilata", "Without SMS permission the Messages app will open pre-filled"))
+    }
+
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 30.dp).verticalScroll(rememberScrollState())) {
+        Text(tr("Impostazioni", "Settings"), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+
+        SectionTitle(tr("Lingua", "Language"))
+        Choice(listOf(false, true), p.english, { if (it) "English" else "Italiano" }, { if (it) "🇬🇧" else "🇮🇹" }) { e -> up { it.copy(english = e) } }
+
+        SectionTitle(tr("Aspetto", "Appearance"))
+        Choice(ThemeMode.entries, p.theme, { it.label }, { when (it) { ThemeMode.AUTO -> "🌗"; ThemeMode.LIGHT -> "🏜️"; ThemeMode.DARK -> "🪨" } }) { t -> up { it.copy(theme = t) } }
+        Toggle(tr("Schermo sempre acceso in guida", "Keep screen on while driving"), value = p.keepScreenOn) { v -> up { it.copy(keepScreenOn = v) } }
+
+        SectionTitle(tr("Veicolo", "Vehicle"))
+        Choice(Vehicle.entries, p.vehicle, { it.label }, { it.emoji }) { v -> up { it.copy(vehicle = v) } }
+
+        SectionTitle(tr("Percorso", "Route"))
+        Choice(RouteMode.entries, p.routeMode, { it.label }, { when (it) { RouteMode.FAST -> "⚡"; RouteMode.SHORT -> "🍃"; RouteMode.SCENIC -> "🏞️" } }) { m -> up { it.copy(routeMode = m) } }
+        Toggle(tr("Evita autostrade", "Avoid motorways"), value = p.avoidHighways) { v -> up { it.copy(avoidHighways = v) } }
+        Toggle(tr("Evita pedaggi", "Avoid tolls"), value = p.avoidTolls) { v -> up { it.copy(avoidTolls = v) } }
+        Toggle(tr("Evita traghetti e treni navetta", "Avoid ferries and car trains"), value = p.avoidFerries) { v -> up { it.copy(avoidFerries = v) } }
+        Toggle(tr("Evita strade sterrate", "Avoid unpaved roads"), value = p.avoidUnpaved) { v -> up { it.copy(avoidUnpaved = v) } }
+
+        SectionTitle(tr("Guida", "Guidance"))
+        Toggle(tr("Istruzioni vocali", "Voice guidance"), value = p.voice) { v -> up { it.copy(voice = v) } }
+        Toggle(tr("Super zoom sulle svolte", "Super zoom at turns"), tr("Zoom ravvicinato sulla freccia quando la svolta è vicina e vai piano", "Close zoom on the arrow when a turn is near and you're slow"), p.autoZoomTurns) { v -> up { it.copy(autoZoomTurns = v) } }
+        if (p.autoZoomTurns) SliderRow(tr("Attivo sotto", "Active below"), p.autoZoomBelowKmh.toFloat(), 20f..110f, 8, { "${it.toInt()} km/h" }) { v -> up { it.copy(autoZoomBelowKmh = v.toInt()) } }
+        Toggle(tr("Vista 3D inclinata in navigazione", "Tilted 3D view while navigating"), value = p.tilt3d) { v -> up { it.copy(tilt3d = v) } }
+
+        SectionTitle(tr("Autovelox e limiti", "Speed cameras & limits"))
+        Toggle(tr("Avvisi autovelox, tutor, T-red", "Speed, average-speed & red-light cameras"),
+            tr("Dati OpenStreetMap aggiornati di continuo. Disattivati per legge in Svizzera e Germania; in Francia solo 'zone di controllo'.",
+                "Continuously updated OpenStreetMap data. Disabled by law in Switzerland and Germany; France shows 'danger zones' only."),
+            p.cameraAlerts) { v -> up { it.copy(cameraAlerts = v) } }
+        if (p.cameraAlerts) SliderRow(tr("Distanza di preavviso", "Warning distance"), p.cameraAlertMeters.toFloat(), 200f..1500f, 12, { "${it.toInt()} m" }) { v -> up { it.copy(cameraAlertMeters = v.toInt()) } }
+        Toggle(tr("Segnale acustico oltre il limite", "Beep above the limit"), value = p.speedLimitBeep) { v -> up { it.copy(speedLimitBeep = v) } }
+        SliderRow(tr("Tolleranza", "Tolerance"), p.speedTolerance.toFloat(), 0f..15f, 14, { "+${it.toInt()} km/h" }) { v -> up { it.copy(speedTolerance = v.toInt()) } }
+
+        SectionTitle(tr("Sicurezza", "Safety"))
+        Field(tr("Numero di emergenza", "Emergency number"), p.emergencyNumber) { v -> up { it.copy(emergencyNumber = v.trim().ifBlank { "112" }) } }
+        Field(tr("Contatti SOS (numeri separati da virgola)", "SOS contacts (comma-separated numbers)"), p.emergencyContacts) { v ->
+            up { it.copy(emergencyContacts = v) }
+        }
+        if (p.emergencyContacts.isNotBlank() && !Actions.canSms(ctx)) {
+            SecondaryBtn(tr("Consenti invio SMS automatico", "Allow automatic SMS"), Modifier.fillMaxWidth()) { smsPerm.launch(Manifest.permission.SEND_SMS) }
+        }
+        Toggle(tr("Rilevamento incidente / caduta", "Crash / fall detection"),
+            tr("Dopo un urto forte: conto alla rovescia di 30 s, poi SOS ai contatti", "After a strong impact: 30 s countdown, then SOS to contacts"), p.crashDetection) { v -> up { it.copy(crashDetection = v) } }
+        SliderRow(tr("Promemoria pausa dopo", "Break reminder after"), p.fatigueMinutes.toFloat(), 0f..240f, 15, { if (it < 1) tr("mai", "never") else "${it.toInt()} min" }) { v -> up { it.copy(fatigueMinutes = v.toInt()) } }
+
+        SectionTitle(tr("Consumi e costi", "Fuel & costs"))
+        Choice(Fuel.entries, p.fuel, { it.label }) { f -> up { it.copy(fuel = f) } }
+        Field(tr("Consumo medio (per 100 km)", "Average consumption (per 100 km)"), String.format(Locale.US, "%.1f", p.consumption), true) { v ->
+            v.replace(',', '.').toFloatOrNull()?.let { c -> up { it.copy(consumption = c) } }
+        }
+        Field(tr("Prezzo di riserva (", "Fallback price (") + p.fuel.unit + ")", String.format(Locale.US, "%.3f", p.fuelPrice), true) { v ->
+            v.replace(',', '.').toFloatOrNull()?.let { c -> up { it.copy(fuelPrice = c) } }
+        }
+        Field(tr("Pedaggio medio €/km (Italia ≈ 0,08)", "Average toll €/km (Italy ≈ 0.08)"), String.format(Locale.US, "%.3f", p.tollPerKm), true) { v ->
+            v.replace(',', '.').toFloatOrNull()?.let { c -> up { it.copy(tollPerKm = c) } }
+        }
+
+        SectionTitle(tr("Traffico in tempo reale", "Live traffic"))
+        Text(tr("Facoltativo: chiave gratuita TomTom (developer.tomtom.com, 2.500 richieste al giorno). Aggiunge ritardi, code e deviazioni.",
+            "Optional: free TomTom key (developer.tomtom.com, 2,500 requests/day). Adds delays, jams and detours."), color = pal.textDim, fontSize = 12.sp)
+        Field(tr("Chiave API TomTom", "TomTom API key"), p.tomtomKey) { v -> up { it.copy(tomtomKey = v.trim()) } }
+
+        SectionTitle("HUD")
+        Choice(HudFlip.entries, p.hudFlip, { it.label }) { f -> up { it.copy(hudFlip = f) } }
+
+        SectionTitle(tr("Off-road e mare", "Off-road & sea"))
+        SliderRow(tr("Allarme fuori traccia oltre", "Off-track alarm beyond"), p.offTrackMeters.toFloat(), 20f..300f, 27, { "${it.toInt()} m" }) { v -> up { it.copy(offTrackMeters = v.toInt()) } }
+        Toggle(tr("Velocità in nodi", "Speed in knots"), value = p.knots) { v -> up { it.copy(knots = v) } }
+        Toggle(tr("Segnali nautici OpenSeaMap", "OpenSeaMap sea marks"), value = p.seamarks) { v -> up { it.copy(seamarks = v) } }
+
+        SectionTitle(tr("Fonti dati", "Data sources"))
+        Text(
+            "Mappe © OpenStreetMap contributors, © CARTO, © Esri, © OpenTopoMap, © OpenSeaMap · " +
+                "Percorsi Valhalla (FOSSGIS) · Ricerca Photon/Nominatim · Autovelox e limiti OSM/Overpass · " +
+                "Meteo Open-Meteo · Prezzi carburante MIMIT · Traffico TomTom (opzionale)",
+            color = pal.textDim, fontSize = 11.sp,
+        )
+        Text(tr("Avvisi e limiti sono indicativi: rispetta sempre la segnaletica.", "Alerts and limits are indicative: always follow road signs."),
+            color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}

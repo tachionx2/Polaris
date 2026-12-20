@@ -1,0 +1,424 @@
+package com.tachionx.polaris.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tachionx.polaris.Core
+import com.tachionx.polaris.data.HudFlip
+import com.tachionx.polaris.data.ThemeMode
+import com.tachionx.polaris.data.Vehicle
+import com.tachionx.polaris.data.tr
+import com.tachionx.polaris.map.MapStyles
+import com.tachionx.polaris.net.Overpass
+import com.tachionx.polaris.util.Geo
+import com.tachionx.polaris.util.Sun
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun MainScreen(vm: MainVm) {
+    val p by vm.settings.state.collectAsState()
+    val fix by Core.location.fix.collectAsState()
+    val nav by Core.nav.state.collectAsState()
+    val mode by vm.mode.collectAsState()
+    val sheet by vm.sheet.collectAsState()
+    val follow by vm.followUser.collectAsState()
+    val headingUp by vm.headingUp.collectAsState()
+    val overview by vm.overview.collectAsState()
+    val road by Core.road.collectAsState()
+    val over by Core.overLimit.collectAsState()
+    val camAlert by Core.cameraAlert.collectAsState()
+    val cameras by Core.cameras.collectAsState()
+    val recPts by Core.recorder.points.collectAsState()
+    val recording by Core.recorder.recording.collectAsState()
+    val notice by Core.notice.collectAsState()
+    val crash by Core.crash.collectAsState()
+    val fatigue by Core.fatigue.collectAsState()
+    val trackFollow by Core.follow.collectAsState()
+    val where by Core.where.collectAsState()
+    val pick by vm.pick.collectAsState()
+    val compassHeading by Core.compass.heading.collectAsState()
+    val ctx = LocalContext.current
+    val density = LocalDensity.current.density
+    val screenH = LocalConfiguration.current.screenHeightDp * density
+    val mapReady = remember { mutableStateOf(false) }
+
+    // Tema: automatico secondo alba/tramonto, ricontrollato ogni minuto
+    var minute by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); minute++ } }
+    val dark = remember(p.theme, minute, fix?.ll?.lat?.toInt()) {
+        when (p.theme) { ThemeMode.AUTO -> Sun.isNight(fix?.ll); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
+    }
+    val pal = if (dark) Rock else Sand
+
+    // Stile della mappa
+    val ready by mapReady
+    LaunchedEffect(ready, p.layer, dark, p.seamarks) {
+        if (!ready) return@LaunchedEffect
+        val json = MapStyles.styleJson(p.layer, dark, p.seamarks)
+        vm.map?.setStyleJson("${p.layer}-$dark-${p.seamarks}", json, pal.map)
+    }
+
+    // Puntatore e camera
+    var lastRouteTrim by remember { mutableIntStateOf(-100) }
+    var lastManeuver by remember { mutableIntStateOf(-2) }
+    var centeredOnce by remember { mutableStateOf(false) }
+    LaunchedEffect(fix, nav.snapped, ready, follow, mode, overview, headingUp) {
+        val m = vm.map ?: return@LaunchedEffect
+        val f = fix ?: return@LaunchedEffect
+        val navOn = mode == Mode.NAV && nav.active
+        val usePos = if (navOn && !nav.offRoute && nav.snapped != null) nav.snapped!! else f.ll
+        val bearing = if (navOn && f.kmh > 3 && nav.snappedBearing != null && !nav.offRoute) nav.snappedBearing!!.toFloat()
+        else f.bearing ?: compassHeading
+        m.setPuck(usePos, bearing, f.accuracy)
+        if (!centeredOnce) { centeredOnce = true; m.moveTo(f.ll, 15.5, durationMs = 0); return@LaunchedEffect }
+        if (!follow || mode == Mode.PLAN || mode == Mode.PREVIEW) return@LaunchedEffect
+        if (navOn && !overview) {
+            var zoom = zoomForSpeed(f.kmh)
+            val near = nav.distToNext < maxOf(140.0, f.kmh * 3.0)
+            if (p.autoZoomTurns && near && f.kmh < p.autoZoomBelowKmh && nav.next != null) {
+                zoom = if (nav.distToNext < 70) 19.2 else 18.4
+            }
+            m.moveTo(usePos, zoom, bearing?.toDouble() ?: 0.0, if (p.tilt3d) 55.0 else 0.0, 900, topPad = screenH * 0.42)
+        } else if (!overview) {
+            m.moveTo(usePos, null, if (headingUp) (bearing?.toDouble() ?: 0.0) else 0.0, 0.0, 700)
+        }
+    }
+    LaunchedEffect(nav.segIndex, nav.route, ready) {
+        val r = nav.route ?: return@LaunchedEffect
+        if (!nav.active) return@LaunchedEffect
+        if (Math.abs(nav.segIndex - lastRouteTrim) > 4 || nav.segIndex < lastRouteTrim) {
+            lastRouteTrim = nav.segIndex
+            vm.map?.setRoute(r, nav.segIndex)
+            vm.map?.setStops(nav.stops.drop(nav.legIndex).map { it.ll })
+        }
+    }
+    LaunchedEffect(nav.nextIndex, nav.route, ready) {
+        if (nav.nextIndex != lastManeuver) {
+            lastManeuver = nav.nextIndex
+            vm.map?.setManeuver(nav.route, nav.next?.begin?.takeIf { nav.active })
+        }
+    }
+    LaunchedEffect(cameras, p.cameraAlerts, ready, where?.countryCode) {
+        vm.map?.setCameras(if (p.cameraAlerts && Core.camerasAllowed) cameras else emptyList())
+    }
+    LaunchedEffect(recPts.size, ready) { vm.map?.setRecorded(recPts.map { it.ll }) }
+    LaunchedEffect(nav.arrived) { if (nav.arrived) { delay(8000); if (Core.nav.state.value.arrived) vm.endNav() } }
+
+    PolarisTheme(pal) {
+        if (mode == Mode.HUD) {
+            HudScreen(nav, fix, road?.limit, over, camAlert, compassHeading, p.hudFlip, p.knots || p.vehicle == Vehicle.BOAT,
+                onExit = { vm.mode.value = if (nav.active) Mode.NAV else Mode.MAP },
+                onFlip = {
+                    val next = HudFlip.entries[(p.hudFlip.ordinal + 1) % HudFlip.entries.size]
+                    vm.settings.update { it.copy(hudFlip = next) }
+                })
+            return@PolarisTheme
+        }
+        Box(Modifier.fillMaxSize().background(pal.bg)) {
+            MapHost(vm, mapReady, Modifier.fillMaxSize())
+
+            // ---------------- ALTO ----------------
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                when (mode) {
+                    Mode.NAV -> {
+                        ManeuverBanner(nav)
+                        nav.message?.let { msg ->
+                            Text(msg, color = pal.text, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(10.dp))
+                                .background(pal.surface).clickable { Core.nav.clearMessage() }.padding(horizontal = 10.dp, vertical = 5.dp))
+                        }
+                    }
+                    Mode.MAP -> {
+                        Row(
+                            Modifier.fillMaxWidth().satin(pal, RoundedCornerShape(26.dp)).clickable { vm.onQuery(""); vm.open(Sheet.SEARCH) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.Search, null, tint = pal.textDim)
+                            Spacer(Modifier.width(10.dp))
+                            Text(tr("Dove vuoi andare?", "Where to?"), color = pal.textDim, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            Text(p.vehicle.emoji, fontSize = 18.sp, modifier = Modifier.clickable {
+                                val vs = Vehicle.entries
+                                val nv = vs[(p.vehicle.ordinal + 1) % vs.size]
+                                vm.settings.update { it.copy(vehicle = nv) }
+                                Core.toast(nv.label)
+                            })
+                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("fuel", "cafe", "food", "parking", "super", "pharmacy", "hospital", "sight").forEach { id ->
+                                Overpass.categories.firstOrNull { it.id == id }?.let { c ->
+                                    if (c.id == "fuel") Pill(c.label, emoji = c.emoji) { vm.loadFuel() }
+                                    else Pill(c.label, emoji = c.emoji) { vm.searchCategory(c) }
+                                }
+                            }
+                        }
+                    }
+                    else -> {}
+                }
+                CameraBanner(camAlert, Modifier.padding(top = 8.dp))
+                AnimatedVisibility(pick != null, enter = fadeIn(), exit = fadeOut()) {
+                    Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(pal.accent).padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("🎯 " + tr("Tocca la mappa per scegliere il punto", "Tap the map to choose the point"), color = pal.onAccent, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Icon(Icons.Filled.Close, null, tint = pal.onAccent, modifier = Modifier.clickable { vm.pick.value = null })
+                    }
+                }
+                trackFollow?.let { tf ->
+                    Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("🥾", fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(tf.track.name, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(tr("Mancano ", "Remaining ") + Geo.formatDist(tf.remainingM) + " · " + tr("scarto ", "off ") + "${tf.offM.toInt()} m",
+                                color = if (tf.offM > p.offTrackMeters) pal.danger else pal.textDim, fontSize = 12.sp)
+                        }
+                        Icon(Icons.Filled.Close, null, tint = pal.textDim, modifier = Modifier.clickable { vm.stopFollow() })
+                    }
+                }
+                if (fatigue) {
+                    Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(pal.warn).padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("☕ " + tr("È ora di una pausa", "Time for a break"), color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(tr("Bar vicini", "Cafés"), color = Color.Black, fontSize = 13.sp, modifier = Modifier.clickable {
+                            Core.fatigue.value = false; Overpass.categories.firstOrNull { it.id == "cafe" }?.let { vm.searchCategory(it) }
+                        })
+                        Spacer(Modifier.width(12.dp))
+                        Icon(Icons.Filled.Close, null, tint = Color.Black, modifier = Modifier.clickable { Core.fatigue.value = false })
+                    }
+                }
+            }
+
+            // ---------------- DESTRA ----------------
+            if (mode == Mode.MAP || mode == Mode.NAV || mode == Mode.PLAN) {
+                Column(
+                    Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = if (mode == Mode.NAV) 120.dp else 40.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val mapBearing = vm.map?.map?.cameraPosition?.bearing?.toFloat() ?: 0f
+                    Box(Modifier.size(48.dp).satin(pal, CircleShape).combinedClickable(
+                        onClick = { vm.headingUp.value = !headingUp; vm.followUser.value = true },
+                        onLongClick = { vm.open(Sheet.DASH) },
+                    ), contentAlignment = Alignment.Center) {
+                        Text("▲", color = pal.danger, fontSize = 18.sp, modifier = Modifier.rotate(-mapBearing))
+                        Text(if (headingUp) "↻" else "N", color = pal.textDim, fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))
+                    }
+                    RoundBtn(Icons.Filled.Layers, tr("Mappa", "Map")) { vm.open(Sheet.LAYERS) }
+                    RoundBtn(Icons.Filled.Info, tr("Dove sono", "Where am I"), onLong = { vm.open(Sheet.DASH) }) { Core.speakWhereAmI(); vm.open(Sheet.DASH) }
+                    if (mode == Mode.NAV) RoundBtn(if (p.voice) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, tr("Voce", "Voice")) {
+                        vm.settings.update { it.copy(voice = !it.voice) }
+                    }
+                    if (!follow || overview) RoundBtn(Icons.Filled.MyLocation, tr("Centra", "Recenter"), tint = pal.accent) {
+                        vm.followUser.value = true; vm.overview.value = false
+                        fix?.let { vm.map?.moveTo(it.ll, if (mode == Mode.NAV) null else 16.0) }
+                    }
+                }
+            }
+
+            // ---------------- BASSO ----------------
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                if (mode == Mode.MAP || mode == Mode.NAV) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
+                        SpeedWidget(fix?.kmh ?: 0f, road?.limit, road?.inferred == true, over, p.knots || p.vehicle == Vehicle.BOAT) { vm.open(Sheet.DASH) }
+                        Spacer(Modifier.weight(1f))
+                        if (recording) RecordingChip()
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            Modifier.size(54.dp).clip(CircleShape).background(pal.danger)
+                                .combinedClickable(
+                                    onClick = { Core.toast(tr("Tieni premuto per l'SOS", "Long-press for SOS")) },
+                                    onLongClick = { Core.voice.vibrate(); vm.open(Sheet.SOS) },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("SOS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) }
+                    }
+                }
+                when (mode) {
+                    Mode.MAP -> Row(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 10.dp)
+                            .satin(pal, RoundedCornerShape(24.dp)).padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        BarItem(Icons.Filled.Route, tr("Tracce", "Tracks")) { vm.open(Sheet.TRACKS) }
+                        BarItem(if (recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, if (recording) tr("Stop", "Stop") else tr("Registra", "Record"),
+                            tint = if (recording) pal.danger else null) { vm.toggleRecording() }
+                        BarItem(Icons.Filled.Edit, tr("Disegna", "Draw")) { vm.startPlanner() }
+                        BarItem(null, "HUD", label = "HUD") { vm.mode.value = Mode.HUD }
+                        BarItem(Icons.Filled.Settings, tr("Opzioni", "Settings")) { vm.open(Sheet.SETTINGS) }
+                    }
+                    Mode.NAV -> Box(Modifier.navigationBarsPadding()) {
+                        NavBottomBar(
+                            nav,
+                            onAddStop = { vm.onQuery(""); vm.open(Sheet.ADD_STOP) },
+                            onSkip = { Core.nav.skipNextStop() },
+                            onOverview = {
+                                val o = !overview
+                                vm.overview.value = o
+                                if (o) nav.route?.let { r -> vm.map?.fit(r.points.drop(nav.segIndex), bottomPx = 300) }
+                                else vm.followUser.value = true
+                            },
+                            onHud = { vm.mode.value = Mode.HUD },
+                            onEnd = { vm.endNav() },
+                            onDash = { vm.open(Sheet.DASH) },
+                        )
+                    }
+                    Mode.PREVIEW -> Box(Modifier.navigationBarsPadding()) { PreviewPanel(vm) }
+                    Mode.PLAN -> Box(Modifier.navigationBarsPadding()) { PlannerPanel(vm) }
+                    else -> {}
+                }
+            }
+
+            // Avvisi brevi
+            AnimatedVisibility(notice != null, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) {
+                Text(notice ?: "", color = pal.text, fontSize = 14.sp, modifier = Modifier.satin(pal, RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 12.dp))
+            }
+        }
+
+        // ---------------- SCHEDE ----------------
+        if (sheet != Sheet.NONE) {
+            val state = rememberModalBottomSheetState(skipPartiallyExpanded = sheet in listOf(Sheet.SETTINGS, Sheet.DASH, Sheet.TRACK, Sheet.SEARCH, Sheet.ADD_STOP))
+            ModalBottomSheet(
+                onDismissRequest = { vm.close() }, sheetState = state,
+                containerColor = pal.surfaceHi, contentColor = pal.text,
+                scrimColor = Color.Black.copy(alpha = 0.25f),
+            ) {
+                when (sheet) {
+                    Sheet.SEARCH -> SearchSheet(vm)
+                    Sheet.PLACE -> PlaceSheet(vm)
+                    Sheet.POIS -> PoisSheet(vm)
+                    Sheet.ADD_STOP -> AddStopSheet(vm)
+                    Sheet.LAYERS -> LayersSheet(vm)
+                    Sheet.DASH -> DashSheet(vm)
+                    Sheet.WEATHER -> WeatherSheet(vm)
+                    Sheet.FUEL -> FuelSheet(vm)
+                    Sheet.TRACKS -> TracksSheet(vm)
+                    Sheet.TRACK -> TrackSheet(vm)
+                    Sheet.OFFLINE -> OfflineSheet(vm)
+                    Sheet.SETTINGS -> SettingsSheet(vm)
+                    Sheet.SOS -> SosSheet(vm)
+                    Sheet.NONE -> {}
+                }
+            }
+        }
+
+        // Possibile incidente: conto alla rovescia
+        if (crash != null) CrashDialog(
+            onCancel = { Core.crash.value = null },
+            onSend = {
+                Core.crash.value = null
+                Actions.sosMessage(ctx, auto = true)
+                Actions.dial(ctx, p.emergencyNumber)
+            },
+        )
+    }
+}
+
+@Composable
+private fun BarItem(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: String, label: String? = null, tint: Color? = null, onClick: () -> Unit) {
+    val pal = LocalPal.current
+    Column(
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (icon != null) Icon(icon, text, tint = tint ?: pal.text, modifier = Modifier.size(24.dp))
+        else Text(label ?: "", color = tint ?: pal.text, fontWeight = FontWeight.Black, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp))
+        Text(text, color = pal.textDim, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun RecordingChip() {
+    val pal = LocalPal.current
+    val live by Core.recorder.live.collectAsState()
+    val paused by Core.recorder.paused.collectAsState()
+    Row(
+        Modifier.satin(pal, RoundedCornerShape(50)).clickable { Core.recorder.togglePause() }.padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(if (paused) pal.warn else pal.danger))
+        Spacer(Modifier.width(8.dp))
+        Text(if (paused) tr("Pausa", "Paused") else Geo.formatDist(live.distanceM), color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun CrashDialog(onCancel: () -> Unit, onSend: () -> Unit) {
+    var left by remember { mutableIntStateOf(30) }
+    LaunchedEffect(Unit) {
+        Core.voice.alarm()
+        Core.voice.say(tr("Rilevato un possibile incidente. Se stai bene, premi Sto bene.", "Possible crash detected. If you are fine, press I'm OK."), urgent = true, force = true)
+        while (left > 0) { delay(1000); left-- }
+        onSend()
+    }
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(tr("Possibile incidente", "Possible crash"), fontWeight = FontWeight.Bold) },
+        text = { Text(tr("Invio SOS ai contatti e chiamata al numero di emergenza tra $left secondi.", "Sending SOS to contacts and calling emergency in $left seconds.")) },
+        confirmButton = { TextButton(onSend) { Text(tr("Invia ora", "Send now"), color = Color(0xFFD32F2F)) } },
+        dismissButton = { TextButton(onCancel) { Text(tr("Sto bene", "I'm OK"), fontWeight = FontWeight.Bold) } },
+    )
+}
+
+@Suppress("unused")
+@Composable
+private fun Unused() { BoxWithConstraints {} }

@@ -13,6 +13,7 @@ class PolarisApp : Application() {
         Http.init(cacheDir)
         Overpass.init(filesDir)
         FuelPrices.init(filesDir)
+        com.tachionx.polaris.map.MapStyles.init(filesDir)
         Core.init(this)
     }
 }
