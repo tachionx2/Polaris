@@ -117,15 +117,15 @@ fun SearchSheet(vm: MainVm) {
             shape = RoundedCornerShape(18.dp),
         )
         if (q.length < 2) {
-            SectionTitle(tr("Cerca vicino", "Nearby"))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Overpass.categories.forEach { c -> Pill(c.label, emoji = c.emoji) { vm.searchCategory(c) } }
-            }
-            SectionTitle(tr("Scorciatoie", "Shortcuts"))
+            SectionTitle(tr("Rapidi", "Quick"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 Pill(tr("Scegli sulla mappa", "Pick on map"), emoji = "🎯") { vm.startPick(PickTarget.DEST) }
                 vm.parking()?.let { Pill(tr("Torna al veicolo", "Back to vehicle"), emoji = "🅿️") { vm.backToParking() } }
                 Pill(tr("Itinerari salvati", "Saved itineraries"), emoji = "🗺️") { vm.open(Sheet.TRACKS) }
+            }
+            SectionTitle(tr("Cerca vicino", "Nearby"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Overpass.categories.forEach { c -> Pill(c.label, emoji = c.emoji) { vm.searchCategory(c) } }
             }
         } else {
             LazyColumn(Modifier.heightIn(max = 520.dp).padding(top = 8.dp)) {
