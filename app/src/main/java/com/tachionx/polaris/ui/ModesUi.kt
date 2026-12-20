@@ -96,7 +96,7 @@ fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
 
             // Mezzo e preferenze
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Vehicle.entries.filter { it != Vehicle.BOAT }.forEach { v ->
+                Vehicle.entries.forEach { v ->
                     Pill(v.label, selected = p.vehicle == v, emoji = v.emoji) { vm.settings.update { it.copy(vehicle = v) }; vm.planRoute() }
                 }
             }

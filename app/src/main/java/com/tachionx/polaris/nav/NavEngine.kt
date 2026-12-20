@@ -137,6 +137,7 @@ class NavEngine(
         val v = prefs().vehicle
         val tol = when (v) {
             Vehicle.FOOT, Vehicle.MTB, Vehicle.BIKE, Vehicle.SCOOTER -> 30.0
+            Vehicle.BOAT -> 150.0
             else -> 45.0
         } + f.accuracy.coerceAtMost(40f)
         if (best > tol) offCount++ else offCount = 0
@@ -231,7 +232,7 @@ class NavEngine(
         val remaining = s.stops.drop(s.legIndex)
         if (remaining.isEmpty()) return
         _state.value = s.copy(rerouting = true, message = tr("Ricalcolo…", "Rerouting…"))
-        if (!force) voice.say(tr("Ricalcolo il percorso", "Recalculating"), urgent = true)
+        if (!force && prefs().vehicle != Vehicle.BOAT) voice.say(tr("Ricalcolo il percorso", "Recalculating"), urgent = true)
         scope.launch {
             val res = runCatching { Router.route(listOf(from) + remaining.map { it.ll }, prefs(), alternates = false) }
             val cur = _state.value

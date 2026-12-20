@@ -99,6 +99,7 @@ object Router {
 
     suspend fun route(stops: List<LL>, p: Prefs, vehicle: Vehicle = p.vehicle, alternates: Boolean = true): List<Route> {
         require(stops.size >= 2)
+        if (vehicle == Vehicle.BOAT) return listOf(directCourse(stops))
         val costing = costingFor(vehicle)
         val req = JSONObject()
         val locs = JSONArray()
@@ -192,5 +193,30 @@ object Router {
             else -> Vehicle.FOOT
         }
         return route(listOf(a, b), p.copy(avoidUnpaved = false), v, alternates = false).first().points
+    }
+
+    /** Barca: rotta diretta (lossodromica approssimata) tra le tappe, a 15 nodi. */
+    fun directCourse(stops: List<LL>, knots: Double = 15.0): Route {
+        val pts = ArrayList<LL>()
+        val mans = ArrayList<Maneuver>()
+        val legEnds = ArrayList<Int>()
+        val speed = knots * 1852 / 3600
+        for (i in 1 until stops.size) {
+            val a = stops[i - 1]
+            val b = stops[i]
+            val d = Geo.dist(a, b)
+            val n = (d / 200).toInt().coerceIn(1, 2000)
+            val begin = pts.size
+            for (k in 0..n) pts.add(Geo.interpolate(a, b, k.toDouble() / n))
+            val brg = Geo.bearing(a, b)
+            val txt = com.tachionx.polaris.data.tr("Rotta ${brg.toInt()}° (${Geo.cardinal(brg)}) per ${Geo.formatDist(d)}", "Course ${brg.toInt()}° (${Geo.cardinal(brg)}) for ${Geo.formatDist(d)}")
+            mans.add(Maneuver(if (i == 1) 1 else 8, txt, txt, txt, "", d, d / speed, begin, pts.size - 1, false, 0, i - 1))
+            legEnds.add(pts.size - 1)
+        }
+        val arrive = com.tachionx.polaris.data.tr("Arrivo", "Arrival")
+        mans.add(Maneuver(4, arrive, arrive, arrive, "", 0.0, 0.0, pts.size - 1, pts.size - 1, false, 0, stops.size - 2))
+        val cum = DoubleArray(pts.size)
+        for (i in 1 until pts.size) cum[i] = cum[i - 1] + Geo.dist(pts[i - 1], pts[i])
+        return Route(pts, cum, mans, cum.last(), cum.last() / speed, legEnds, false, false, false, 0.0, com.tachionx.polaris.data.tr("Rotta diretta", "Direct course"))
     }
 }
