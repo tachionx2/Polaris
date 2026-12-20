@@ -108,7 +108,7 @@ object Router {
         req.put("locations", locs)
         req.put("costing", costing)
         req.put("costing_options", JSONObject().put(costing, options(p, vehicle)))
-        req.put("directions_options", JSONObject().put("units", "kilometers").put("language", "it-IT"))
+        req.put("directions_options", JSONObject().put("units", "kilometers").put("language", com.tachionx.polaris.data.Lang.valhalla))
         if (alternates && stops.size == 2) req.put("alternates", 2)
         var last: Exception? = null
         for (s in SERVERS) {

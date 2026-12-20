@@ -1,0 +1,245 @@
+package com.tachionx.polaris.map
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import com.tachionx.polaris.net.Place
+import com.tachionx.polaris.net.Route
+import com.tachionx.polaris.net.SpeedCamera
+import com.tachionx.polaris.util.Geo
+import com.tachionx.polaris.util.LL
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.Layer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory as P
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+
+data class MapPalette(
+    val route: Int, val routeCasing: Int, val routeAlt: Int, val track: Int, val follow: Int,
+    val planned: Int, val puck: Int, val puckHalo: Int, val stop: Int, val poi: Int, val camera: Int,
+)
+
+/** Gestisce stile, sovrapposizioni (percorso, tracce, autovelox, POI) e camera della mappa. */
+class MapController(val map: MapLibreMap, private val density: Float) {
+    var style: Style? = null
+        private set
+    private var currentStyleKey: String? = null
+    private val data = HashMap<String, FeatureCollection>()
+    var palette: MapPalette? = null
+
+    // Ultimo stato noto, per ridisegnare dopo un cambio di stile
+    private val lastPuck = arrayOfNulls<Any>(3)
+
+    fun setStyleJson(key: String, json: String, palette: MapPalette, onReady: () -> Unit = {}) {
+        if (key == currentStyleKey && style != null && this.palette == palette) return
+        currentStyleKey = key
+        this.palette = palette
+        map.setStyle(Style.Builder().fromJson(json)) { st ->
+            style = st
+            install(st, palette)
+            onReady()
+        }
+    }
+
+    private fun dp(v: Float) = v * density
+
+    private fun install(st: Style, pal: MapPalette) {
+        st.addImage("puck-arrow", arrowBitmap(pal.puck, pal.puckHalo))
+        st.addImage("camera", cameraBitmap(pal.camera))
+        listOf("alt", "route", "maneuver", "rec", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "puck", "marker", "anchor")
+            .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
+
+        fun add(l: Layer) = st.addLayer(l)
+        add(LineLayer("alt-l", "alt").withProperties(
+            P.lineColor(pal.routeAlt), P.lineWidth(dp(2.5f)), P.lineOpacity(0.85f),
+            P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(LineLayer("follow-l", "follow").withProperties(
+            P.lineColor(pal.follow), P.lineWidth(dp(4f)), P.lineOpacity(0.85f),
+            P.lineDasharray(arrayOf(1.5f, 1.2f)), P.lineCap(Property.LINE_CAP_ROUND)))
+        add(LineLayer("route-casing", "route").withProperties(
+            P.lineColor(pal.routeCasing), P.lineWidth(dp(9f)),
+            P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(LineLayer("route-l", "route").withProperties(
+            P.lineColor(pal.route), P.lineWidth(dp(6f)),
+            P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(LineLayer("maneuver-casing", "maneuver").withProperties(
+            P.lineColor(pal.routeCasing), P.lineWidth(dp(11f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(LineLayer("maneuver-l", "maneuver").withProperties(
+            P.lineColor(0xFFFFFFFF.toInt()), P.lineWidth(dp(6f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(LineLayer("rec-l", "rec").withProperties(
+            P.lineColor(pal.track), P.lineWidth(dp(4f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(LineLayer("planned-l", "planned").withProperties(
+            P.lineColor(pal.planned), P.lineWidth(dp(4f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(CircleLayer("planned-p", "planned-pts").withProperties(
+            P.circleRadius(dp(5f)), P.circleColor(0xFFFFFFFF.toInt()), P.circleStrokeColor(pal.planned), P.circleStrokeWidth(dp(2.5f))))
+        add(CircleLayer("pois-c", "pois").withProperties(
+            P.circleRadius(dp(7f)), P.circleColor(pal.poi), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(2f))))
+        add(SymbolLayer("cameras-s", "cameras").withProperties(
+            P.iconImage("camera"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
+            P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(),
+                Expression.stop(9, 0.45f), Expression.stop(14, 0.75f), Expression.stop(17, 1.0f)))).withProperties(P.iconOpacity(0.95f)))
+        add(CircleLayer("stops-c", "stops").withProperties(
+            P.circleRadius(dp(8f)), P.circleColor(pal.stop), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(3f))))
+        add(CircleLayer("marker-c", "marker").withProperties(
+            P.circleRadius(dp(9f)), P.circleColor(pal.route), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(3f))))
+        add(CircleLayer("anchor-c", "anchor").withProperties(
+            P.circleRadius(dp(6f)), P.circleColor(0xFFE5484D.toInt()), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(2f))))
+        add(CircleLayer("puck-acc", "puck").withProperties(
+            P.circleRadius(Expression.get("accPx")), P.circleColor(pal.puck), P.circleOpacity(0.12f)))
+        add(SymbolLayer("puck-s", "puck").withProperties(
+            P.iconImage("puck-arrow"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
+            P.iconRotate(Expression.get("bearing")), P.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+            P.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP)))
+    }
+
+    private fun set(id: String, fc: FeatureCollection) {
+        data[id] = fc
+        style?.getSourceAs<GeoJsonSource>(id)?.setGeoJson(fc)
+    }
+
+    private fun line(pts: List<LL>): FeatureCollection =
+        if (pts.size < 2) FeatureCollection.fromFeatures(emptyList<Feature>())
+        else FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats(pts.map { Point.fromLngLat(it.lon, it.lat) })))
+
+    private fun points(pts: List<LL>): FeatureCollection =
+        FeatureCollection.fromFeatures(pts.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) })
+
+    fun setRoute(r: Route?, fromIndex: Int = 0) {
+        val pts = r?.points ?: emptyList()
+        set("route", line(if (fromIndex > 0 && fromIndex < pts.size - 1) pts.subList(fromIndex, pts.size) else pts))
+    }
+
+    fun setAlternatives(rs: List<Route>) {
+        set("alt", FeatureCollection.fromFeatures(rs.map { r ->
+            Feature.fromGeometry(LineString.fromLngLats(r.points.map { Point.fromLngLat(it.lon, it.lat) }))
+        }))
+    }
+
+    /** Evidenzia il tratto della prossima svolta (40 m prima, 30 m dopo). */
+    fun setManeuver(r: Route?, beginIndex: Int?) {
+        if (r == null || beginIndex == null || beginIndex <= 0 || beginIndex >= r.points.size) { set("maneuver", line(emptyList())); return }
+        val c = r.cum[beginIndex]
+        val out = ArrayList<LL>()
+        for (i in r.points.indices) {
+            val d = r.cum[i]
+            if (d >= c - 40 && d <= c + 30) out.add(r.points[i])
+            if (d > c + 30) break
+        }
+        if (out.size < 2) out.clear()
+        set("maneuver", line(out))
+    }
+
+    fun setRecorded(pts: List<LL>) = set("rec", line(pts))
+    fun setFollow(pts: List<LL>) = set("follow", line(pts))
+    fun setPlanned(pts: List<LL>, anchors: List<LL>) { set("planned", line(pts)); set("planned-pts", points(anchors)) }
+    fun setStops(pts: List<LL>) = set("stops", points(pts))
+    fun setPois(ps: List<Place>) = set("pois", points(ps.map { it.ll }))
+    fun setCameras(cs: List<SpeedCamera>) = set("cameras", points(cs.map { it.ll }))
+    fun setMarker(ll: LL?) = set("marker", points(listOfNotNull(ll)))
+    fun setAnchor(ll: LL?) = set("anchor", points(listOfNotNull(ll)))
+
+    fun setPuck(ll: LL?, bearing: Float?, accuracyM: Float) {
+        lastPuck[0] = ll; lastPuck[1] = bearing; lastPuck[2] = accuracyM
+        if (ll == null) { set("puck", FeatureCollection.fromFeatures(emptyList<Feature>())); return }
+        val f = Feature.fromGeometry(Point.fromLngLat(ll.lon, ll.lat))
+        f.addNumberProperty("bearing", bearing ?: 0f)
+        // raggio di accuratezza in pixel alla latitudine/zoom correnti
+        val mpp = map.projection.getMetersPerPixelAtLatitude(ll.lat)
+        f.addNumberProperty("accPx", (accuracyM / mpp).coerceIn(0.0, 300.0))
+        set("puck", FeatureCollection.fromFeature(f))
+    }
+
+    // ------------------------------ CAMERA ------------------------------
+
+    fun moveTo(ll: LL, zoom: Double? = null, bearing: Double? = null, tilt: Double? = null, durationMs: Int = 700, topPad: Double = 0.0) {
+        val cur = map.cameraPosition
+        val pos = CameraPosition.Builder()
+            .target(LatLng(ll.lat, ll.lon))
+            .zoom(zoom ?: cur.zoom)
+            .bearing(bearing ?: cur.bearing)
+            .tilt(tilt ?: cur.tilt)
+            .padding(0.0, topPad, 0.0, 0.0)
+            .build()
+        if (durationMs <= 0) map.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
+        else map.easeCamera(CameraUpdateFactory.newCameraPosition(pos), durationMs)
+    }
+
+    fun fit(pts: List<LL>, padPx: Int = 120, bottomPx: Int = 0) {
+        if (pts.isEmpty()) return
+        if (pts.size == 1) { moveTo(pts[0], 15.0); return }
+        val b = LatLngBounds.Builder()
+        pts.forEach { b.include(LatLng(it.lat, it.lon)) }
+        val bounds = runCatching { b.build() }.getOrNull() ?: return
+        map.easeCamera(CameraUpdateFactory.newLatLngBounds(bounds, padPx, padPx + 80, padPx, padPx + bottomPx), 800)
+    }
+
+    fun center(): LL = map.cameraPosition.target?.let { LL(it.latitude, it.longitude) } ?: LL(0.0, 0.0)
+
+    fun visibleBounds(): LatLngBounds = map.projection.visibleRegion.latLngBounds
+
+    // ------------------------------ ICONE ------------------------------
+
+    private fun arrowBitmap(color: Int, halo: Int): Bitmap {
+        val s = (dp(40f)).toInt()
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = halo
+        c.drawCircle(s / 2f, s / 2f, s / 2.2f, p)
+        val path = Path().apply {
+            moveTo(s * 0.5f, s * 0.14f)
+            lineTo(s * 0.78f, s * 0.80f)
+            lineTo(s * 0.5f, s * 0.64f)
+            lineTo(s * 0.22f, s * 0.80f)
+            close()
+        }
+        p.color = color
+        p.style = Paint.Style.FILL
+        c.drawPath(path, p)
+        p.color = 0xFFFFFFFF.toInt()
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = dp(2f)
+        p.strokeJoin = Paint.Join.ROUND
+        c.drawPath(path, p)
+        return bmp
+    }
+
+    private fun cameraBitmap(color: Int): Bitmap {
+        val s = (dp(34f)).toInt()
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFFFFFFFF.toInt()
+        c.drawCircle(s / 2f, s / 2f, s / 2f, p)
+        p.color = color
+        c.drawCircle(s / 2f, s / 2f, s / 2f - dp(3f), p)
+        p.color = 0xFFFFFFFF.toInt()
+        val body = RectF(s * 0.24f, s * 0.36f, s * 0.70f, s * 0.66f)
+        c.drawRoundRect(body, dp(2f), dp(2f), p)
+        val lens = Path().apply {
+            moveTo(s * 0.70f, s * 0.45f); lineTo(s * 0.80f, s * 0.38f); lineTo(s * 0.80f, s * 0.64f); lineTo(s * 0.70f, s * 0.57f); close()
+        }
+        c.drawPath(lens, p)
+        p.color = color
+        c.drawCircle(s * 0.40f, s * 0.51f, s * 0.07f, p)
+        return bmp
+    }
+
+    @Suppress("unused")
+    fun distanceOnScreen(a: LL, b: LL): Double = Geo.dist(a, b)
+}

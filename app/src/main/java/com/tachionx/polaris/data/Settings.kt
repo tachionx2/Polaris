@@ -4,20 +4,36 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-enum class Vehicle(val label: String, val emoji: String) {
-    CAR("Auto", "🚗"), MOTO("Moto", "🏍️"), SCOOTER("Monopattino", "🛴"),
-    BIKE("Bici", "🚲"), MTB("Mountain bike", "🚵"), FOOT("A piedi", "🚶"),
-    OFFROAD("Fuoristrada / Cross", "🏁"), BOAT("Barca", "⛵")
+enum class Vehicle(private val it: String, private val en: String, val emoji: String) {
+    CAR("Auto", "Car", "🚗"), MOTO("Moto", "Motorbike", "🏍️"), SCOOTER("Monopattino", "E-scooter", "🛴"),
+    BIKE("Bici", "Bike", "🚲"), MTB("Mountain bike", "Mountain bike", "🚵"), FOOT("A piedi", "Walking", "🚶"),
+    OFFROAD("Fuoristrada / Cross", "Off-road / Enduro", "🏁"), BOAT("Barca", "Boat", "⛵");
+    val label get() = tr(it, en)
 }
 
-enum class RouteMode(val label: String) { FAST("Più veloce"), SHORT("Risparmio carburante"), SCENIC("Panoramico") }
-enum class ThemeMode(val label: String) { AUTO("Automatico (alba/tramonto)"), LIGHT("Sempre chiaro"), DARK("Sempre scuro") }
-enum class MapLayer(val label: String) { STREET("Stradale"), SATELLITE("Satellite"), HYBRID("Ibrida"), TOPO("Topografica / rilievo") }
-enum class Fuel(val label: String, val unit: String) {
-    BENZINA("Benzina", "€/l"), DIESEL("Gasolio", "€/l"), GPL("GPL", "€/l"),
-    METANO("Metano", "€/kg"), ELETTRICO("Elettrico", "€/kWh")
+enum class RouteMode(private val it: String, private val en: String) {
+    FAST("Più veloce", "Fastest"), SHORT("Risparmio carburante", "Fuel saving"), SCENIC("Panoramico", "Scenic");
+    val label get() = tr(it, en)
 }
-enum class HudFlip(val label: String) { VERTICAL("Capovolta (riflesso parabrezza)"), HORIZONTAL("Specchiata sinistra-destra"), NONE("Normale") }
+enum class ThemeMode(private val it: String, private val en: String) {
+    AUTO("Automatico (alba/tramonto)", "Automatic (sunrise/sunset)"), LIGHT("Sempre chiaro · Sabbia", "Always light · Sand"), DARK("Sempre scuro · Roccia", "Always dark · Rock");
+    val label get() = tr(it, en)
+}
+enum class MapLayer(private val it: String, private val en: String) {
+    STREET("Stradale", "Road"), SATELLITE("Satellite", "Satellite"), HYBRID("Ibrida", "Hybrid"), TOPO("Topografica / rilievo", "Topographic / relief");
+    val label get() = tr(it, en)
+}
+enum class Fuel(private val it: String, private val en: String, val unit: String) {
+    BENZINA("Benzina", "Petrol", "€/l"), DIESEL("Gasolio", "Diesel", "€/l"), GPL("GPL", "LPG", "€/l"),
+    METANO("Metano", "CNG", "€/kg"), ELETTRICO("Elettrico", "Electric", "€/kWh");
+    val label get() = tr(it, en)
+}
+enum class HudFlip(private val it: String, private val en: String) {
+    VERTICAL("Capovolta (riflesso parabrezza)", "Upside down (windshield reflection)"),
+    HORIZONTAL("Specchiata sinistra-destra", "Mirrored left-right"),
+    NONE("Normale", "Normal");
+    val label get() = tr(it, en)
+}
 
 data class Prefs(
     val vehicle: Vehicle = Vehicle.CAR,
@@ -50,17 +66,19 @@ data class Prefs(
     val knots: Boolean = false,
     val keepScreenOn: Boolean = true,
     val offTrackMeters: Int = 60,
+    val english: Boolean = false,
 )
 
 /** Preferenze persistenti, osservabili come StateFlow. */
 class Settings(ctx: Context) {
     private val sp = ctx.getSharedPreferences("polaris_prefs", Context.MODE_PRIVATE)
-    private val _state = MutableStateFlow(load())
+    private val _state = MutableStateFlow(load().also { Lang.english = it.english })
     val state: StateFlow<Prefs> = _state
     val value: Prefs get() = _state.value
 
     fun update(f: (Prefs) -> Prefs) {
         val n = f(_state.value)
+        Lang.english = n.english
         _state.value = n
         save(n)
     }
@@ -101,6 +119,7 @@ class Settings(ctx: Context) {
             knots = sp.getBoolean("knots", d.knots),
             keepScreenOn = sp.getBoolean("keepScreenOn", d.keepScreenOn),
             offTrackMeters = sp.getInt("offTrackMeters", d.offTrackMeters),
+            english = sp.getBoolean("english", d.english),
         )
     }
 
@@ -136,6 +155,7 @@ class Settings(ctx: Context) {
             .putBoolean("knots", p.knots)
             .putBoolean("keepScreenOn", p.keepScreenOn)
             .putInt("offTrackMeters", p.offTrackMeters)
+            .putBoolean("english", p.english)
             .apply()
     }
 

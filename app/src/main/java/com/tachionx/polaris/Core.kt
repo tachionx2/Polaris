@@ -1,0 +1,270 @@
+package com.tachionx.polaris
+
+import android.content.Context
+import com.tachionx.polaris.data.Settings
+import com.tachionx.polaris.data.Vehicle
+import com.tachionx.polaris.data.tr
+import com.tachionx.polaris.nav.NavEngine
+import com.tachionx.polaris.nav.Voice
+import com.tachionx.polaris.net.Geocoder
+import com.tachionx.polaris.net.Overpass
+import com.tachionx.polaris.net.RoadInfo
+import com.tachionx.polaris.net.SpeedCamera
+import com.tachionx.polaris.net.Weather
+import com.tachionx.polaris.net.WeatherNow
+import com.tachionx.polaris.net.WhereAmI
+import com.tachionx.polaris.track.Compass
+import com.tachionx.polaris.track.CrashDetector
+import com.tachionx.polaris.track.Fix
+import com.tachionx.polaris.track.LocationRepo
+import com.tachionx.polaris.track.Track
+import com.tachionx.polaris.track.TrackStore
+import com.tachionx.polaris.track.TripRecorder
+import com.tachionx.polaris.util.Geo
+import com.tachionx.polaris.util.LL
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+
+data class CameraAlert(val camera: SpeedCamera, val distanceM: Double, val zoneOnly: Boolean)
+data class TrackFollow(val track: Track, val nearestIndex: Int, val offM: Double, val remainingM: Double, val reversed: Boolean)
+data class Anchor(val ll: LL, val radiusM: Double, val alarm: Boolean = false)
+
+/** Stato centrale dell'app, condiviso tra interfaccia e servizio in primo piano. */
+object Core {
+    lateinit var settings: Settings; private set
+    lateinit var location: LocationRepo; private set
+    lateinit var compass: Compass; private set
+    lateinit var voice: Voice; private set
+    lateinit var store: TrackStore; private set
+    lateinit var nav: NavEngine; private set
+    val recorder = TripRecorder()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    val cameras = MutableStateFlow<List<SpeedCamera>>(emptyList())
+    val cameraAlert = MutableStateFlow<CameraAlert?>(null)
+    val road = MutableStateFlow<RoadInfo?>(null)
+    val where = MutableStateFlow<WhereAmI?>(null)
+    val weather = MutableStateFlow<WeatherNow?>(null)
+    val follow = MutableStateFlow<TrackFollow?>(null)
+    val anchor = MutableStateFlow<Anchor?>(null)
+    val crash = MutableStateFlow<Float?>(null)
+    val notice = MutableStateFlow<String?>(null)
+    val fatigue = MutableStateFlow(false)
+    private val _overLimit = MutableStateFlow(false)
+    val overLimit: StateFlow<Boolean> = _overLimit
+
+    /** Paesi dove gli avvisi autovelox sono vietati per legge al conducente. */
+    private val cameraBanned = setOf("CH", "DE")
+    /** Paesi dove sono ammessi solo come "zone di pericolo" generiche. */
+    private val cameraZoneOnly = setOf("FR")
+
+    private var started = false
+    private var lastRoadAt: LL? = null
+    private var lastRoadTime = 0L
+    private var lastWhereAt: LL? = null
+    private var lastCamAt: LL? = null
+    private var lastWeatherAt: LL? = null
+    private var lastWeatherTime = 0L
+    private val spokenCameras = HashSet<Long>()
+    private var lastOverBeep = 0L
+    private var crashDetector: CrashDetector? = null
+    private var fatigueWarnedAt = 0.0
+    private var offTrackWarned = false
+    private var roadJob: Job? = null
+
+    fun init(ctx: Context) {
+        if (started) return
+        started = true
+        settings = Settings(ctx)
+        location = LocationRepo(ctx)
+        compass = Compass(ctx)
+        voice = Voice(ctx)
+        store = TrackStore(ctx)
+        nav = NavEngine(scope, { settings.value }, voice)
+        scope.launch { store.reload() }
+        scope.launch {
+            settings.state.collect { p ->
+                voice.enabled = p.voice
+                if (p.crashDetection && crashDetector == null) {
+                    crashDetector = CrashDetector(ctx) { g -> if (crash.value == null) crash.value = g }.also { it.start() }
+                } else if (!p.crashDetection) {
+                    crashDetector?.stop(); crashDetector = null
+                }
+            }
+        }
+        scope.launch { location.fix.filterNotNull().collect { onFix(it) } }
+    }
+
+    val country: String get() = where.value?.countryCode ?: ""
+    val camerasAllowed: Boolean get() = country !in cameraBanned
+
+    private fun onFix(f: Fix) {
+        recorder.onFix(f)
+        nav.onFix(f)
+        crashDetector?.lastSpeedKmh = f.kmh
+        compass.setLocation(f.ll, f.altitude)
+        val p = settings.value
+
+        // Dove sono (comune) ogni ~1,5 km
+        if (lastWhereAt == null || Geo.dist(lastWhereAt!!, f.ll) > 1500) {
+            lastWhereAt = f.ll
+            scope.launch { runCatching { Geocoder.reverse(f.ll) }.onSuccess { where.value = it } }
+        }
+        // Autovelox: aggiorna le celle ogni ~5 km
+        if (p.cameraAlerts && (lastCamAt == null || Geo.dist(lastCamAt!!, f.ll) > 5000)) {
+            lastCamAt = f.ll
+            scope.launch { runCatching { Overpass.camerasAround(f.ll) }.onSuccess { cameras.value = it } }
+        }
+        // Limite di velocità della strada
+        val moved = lastRoadAt?.let { Geo.dist(it, f.ll) } ?: Double.MAX_VALUE
+        val vehicleOnRoad = p.vehicle != Vehicle.BOAT && p.vehicle != Vehicle.FOOT
+        if (vehicleOnRoad && roadJob?.isActive != true && (moved > 120 || System.currentTimeMillis() - lastRoadTime > 25_000)) {
+            lastRoadAt = f.ll
+            lastRoadTime = System.currentTimeMillis()
+            roadJob = scope.launch {
+                runCatching { Overpass.roadAt(f.ll, f.bearing?.toDouble(), country) }.onSuccess { road.value = it }
+            }
+        }
+        // Meteo ogni 20 min o 20 km
+        if (lastWeatherAt == null || Geo.dist(lastWeatherAt!!, f.ll) > 20_000 || System.currentTimeMillis() - lastWeatherTime > 20 * 60_000) {
+            lastWeatherAt = f.ll
+            lastWeatherTime = System.currentTimeMillis()
+            scope.launch { runCatching { Weather.now(f.ll) }.onSuccess { weather.value = it } }
+        }
+
+        checkSpeed(f)
+        checkCameras(f)
+        checkFatigue()
+        checkFollow(f)
+        checkAnchor(f)
+    }
+
+    private fun checkSpeed(f: Fix) {
+        val p = settings.value
+        val lim = road.value?.limit
+        val over = lim != null && f.kmh > lim + p.speedTolerance && f.kmh > 15
+        _overLimit.value = over
+        if (over && p.speedLimitBeep && System.currentTimeMillis() - lastOverBeep > 8000) {
+            lastOverBeep = System.currentTimeMillis()
+            voice.beep(2)
+        }
+    }
+
+    private fun checkCameras(f: Fix) {
+        val p = settings.value
+        if (!p.cameraAlerts || !camerasAllowed) { cameraAlert.value = null; return }
+        val heading = f.bearing?.toDouble()
+        var best: CameraAlert? = null
+        for (c in cameras.value) {
+            val d = Geo.dist(f.ll, c.ll)
+            if (d > p.cameraAlertMeters) continue
+            if (heading != null && f.kmh > 8) {
+                val toCam = Geo.bearing(f.ll, c.ll)
+                if (Math.abs(Geo.angleDiff(heading, toCam)) > 40 && d > 40) continue
+                val dir = c.direction
+                if (dir != null && Math.abs(Geo.angleDiff(heading, dir)) > 70) continue
+            }
+            if (best == null || d < best.distanceM) best = CameraAlert(c, d, country in cameraZoneOnly)
+        }
+        cameraAlert.value = best
+        best?.let { a ->
+            if (spokenCameras.add(a.camera.id)) {
+                voice.vibrate()
+                val lim = a.camera.maxspeed?.let { tr(", limite $it", ", limit $it") } ?: ""
+                if (a.zoneOnly) voice.say(tr("Zona di controllo", "Danger zone"), urgent = true)
+                else voice.say(tr("${a.camera.kind} tra ${Geo.spokenDist(a.distanceM)}$lim", "${a.camera.kind} in ${a.distanceM.toInt()} meters$lim"), urgent = true)
+            }
+        }
+        if (spokenCameras.size > 500) spokenCameras.clear()
+    }
+
+    private fun checkFatigue() {
+        val p = settings.value
+        val cont = recorder.live.value.continuousDrivingS
+        if (p.fatigueMinutes <= 0) return
+        if (cont > p.fatigueMinutes * 60 && cont - fatigueWarnedAt > 30 * 60) {
+            fatigueWarnedAt = cont
+            fatigue.value = true
+            voice.say(tr(
+                "Guidi da ${(cont / 3600).toInt()} ore e ${((cont % 3600) / 60).toInt()} minuti. Ti consiglio una pausa.",
+                "You've been driving for ${(cont / 60).toInt()} minutes. Consider taking a break."
+            ))
+        }
+        if (cont < 60) fatigueWarnedAt = 0.0
+    }
+
+    private fun checkFollow(f: Fix) {
+        val fl = follow.value ?: return
+        val pts = if (fl.reversed) fl.track.lls.reversed() else fl.track.lls
+        if (pts.size < 2) return
+        var best = Double.MAX_VALUE
+        var bi = fl.nearestIndex
+        val from = (fl.nearestIndex - 30).coerceAtLeast(0)
+        val to = (fl.nearestIndex + 400).coerceAtMost(pts.size - 2)
+        for (i in from..to) {
+            val d = Geo.pointSegment(f.ll, pts[i], pts[i + 1]).first
+            if (d < best) { best = d; bi = i }
+        }
+        if (best > 300) { // cerca su tutta la traccia
+            for (i in 0 until pts.size - 1) {
+                val d = Geo.pointSegment(f.ll, pts[i], pts[i + 1]).first
+                if (d < best) { best = d; bi = i }
+            }
+        }
+        var rem = 0.0
+        for (i in bi + 1 until pts.size) rem += Geo.dist(pts[i - 1], pts[i])
+        follow.value = fl.copy(nearestIndex = bi, offM = best, remainingM = rem)
+        val lim = settings.value.offTrackMeters
+        if (best > lim && !offTrackWarned) {
+            offTrackWarned = true
+            voice.vibrate(longArrayOf(0, 300, 150, 300))
+            voice.say(tr("Sei fuori traccia di ${best.toInt()} metri", "You are ${best.toInt()} meters off track"), urgent = true)
+        } else if (best < lim * 0.6) offTrackWarned = false
+    }
+
+    private fun checkAnchor(f: Fix) {
+        val a = anchor.value ?: return
+        val d = Geo.dist(a.ll, f.ll)
+        if (d > a.radiusM && !a.alarm) {
+            anchor.value = a.copy(alarm = true)
+            voice.alarm()
+            voice.say(tr("Attenzione: l'ancora sta arando, sei a ${d.toInt()} metri", "Anchor alarm: you are ${d.toInt()} meters away"), urgent = true, force = true)
+        }
+    }
+
+    fun startFollow(t: Track, reversed: Boolean = false) {
+        offTrackWarned = false
+        follow.value = TrackFollow(t, 0, 0.0, Geo.pathLength(t.lls), reversed)
+        location.fix.value?.let { checkFollow(it) }
+    }
+
+    /** Annuncia a voce dove ci si trova: comune, provincia, città vicina, direzione, quota. */
+    fun speakWhereAmI() {
+        val f = location.fix.value ?: run { voice.say(tr("Posizione GPS non ancora disponibile", "GPS position not available yet"), force = true); return }
+        scope.launch {
+            val w = runCatching { Geocoder.reverse(f.ll) }.getOrNull() ?: where.value
+            val city = runCatching { Overpass.nearestCity(f.ll) }.getOrNull()
+            if (w != null) where.value = w.copy(nearestCity = city?.first, nearestCityKm = city?.second?.div(1000))
+            val parts = ArrayList<String>()
+            if (w?.municipality != null) parts.add(tr("Sei a ${w.municipality}", "You are in ${w.municipality}") + (w.province?.let { ", $it" } ?: ""))
+            w?.road?.let { parts.add(tr("su $it", "on $it")) }
+            if (city != null && city.first != w?.municipality) parts.add(tr("a ${(city.second / 1000).toInt()} chilometri da ${city.first}", "${(city.second / 1000).toInt()} kilometers from ${city.first}"))
+            val dir = f.bearing?.toDouble() ?: compass.heading.value?.toDouble()
+            dir?.let { parts.add(tr("direzione ${Geo.cardinalName(it)}", "heading ${it.toInt()} degrees")) }
+            f.altitude?.let { parts.add(tr("quota ${it.toInt()} metri", "altitude ${it.toInt()} meters")) }
+            voice.say(parts.joinToString(", ").ifBlank { tr("Posizione non disponibile", "Position not available") }, urgent = true, force = true)
+        }
+    }
+
+    fun toast(msg: String) {
+        notice.value = msg
+        scope.launch { delay(3500); if (notice.value == msg) notice.value = null }
+    }
+}

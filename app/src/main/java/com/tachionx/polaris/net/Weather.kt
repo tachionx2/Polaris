@@ -1,5 +1,6 @@
 package com.tachionx.polaris.net
 
+import com.tachionx.polaris.data.tr
 import com.tachionx.polaris.util.LL
 import org.json.JSONObject
 import java.util.Locale
@@ -23,15 +24,15 @@ data class WeatherNow(
     /** Stima delle condizioni del manto stradale dai dati meteo. */
     val roadCondition: String
         get() = when {
-            tempC <= 1.0 && (precipMm > 0 || humidity > 92) -> "⚠️ Rischio ghiaccio"
-            tempC <= 3.0 && (precipMm > 0 || humidity > 90) -> "⚠️ Possibile gelo"
-            code in 71..77 || code in 85..86 -> "❄️ Neve sulla strada"
-            visibilityM != null && visibilityM < 300 -> "🌫️ Nebbia fitta"
-            visibilityM != null && visibilityM < 1000 -> "🌫️ Visibilità ridotta"
-            precipMm >= 4 -> "🌧️ Asfalto allagato, rischio aquaplaning"
-            precipMm > 0.2 || code in 51..67 || code in 80..82 -> "💧 Asfalto bagnato"
-            gustKmh >= 60 -> "💨 Raffiche forti"
-            else -> "✅ Asfalto asciutto"
+            tempC <= 1.0 && (precipMm > 0 || humidity > 92) -> tr("⚠️ Rischio ghiaccio", "⚠️ Ice risk")
+            tempC <= 3.0 && (precipMm > 0 || humidity > 90) -> tr("⚠️ Possibile gelo", "⚠️ Possible frost")
+            code in 71..77 || code in 85..86 -> tr("❄️ Neve sulla strada", "❄️ Snow on road")
+            visibilityM != null && visibilityM < 300 -> tr("🌫️ Nebbia fitta", "🌫️ Dense fog")
+            visibilityM != null && visibilityM < 1000 -> tr("🌫️ Visibilità ridotta", "🌫️ Low visibility")
+            precipMm >= 4 -> tr("🌧️ Asfalto allagato, rischio aquaplaning", "🌧️ Flooded road, aquaplaning risk")
+            precipMm > 0.2 || code in 51..67 || code in 80..82 -> tr("💧 Asfalto bagnato", "💧 Wet road")
+            gustKmh >= 60 -> tr("💨 Raffiche forti", "💨 Strong gusts")
+            else -> tr("✅ Asfalto asciutto", "✅ Dry road")
         }
 }
 
@@ -127,22 +128,22 @@ object Weather {
     }
 
     fun describe(code: Int): String = when (code) {
-        0 -> "Sereno"
-        1 -> "Poco nuvoloso"
-        2 -> "Parzialmente nuvoloso"
-        3 -> "Coperto"
-        45, 48 -> "Nebbia"
-        51, 53, 55 -> "Pioviggine"
-        56, 57 -> "Pioviggine gelata"
-        61 -> "Pioggia debole"
-        63 -> "Pioggia"
-        65 -> "Pioggia forte"
-        66, 67 -> "Pioggia gelata"
-        71, 73, 75, 77 -> "Neve"
-        80, 81, 82 -> "Rovesci"
-        85, 86 -> "Rovesci di neve"
-        95 -> "Temporale"
-        96, 99 -> "Temporale con grandine"
+        0 -> tr("Sereno", "Clear")
+        1 -> tr("Poco nuvoloso", "Mostly clear")
+        2 -> tr("Parzialmente nuvoloso", "Partly cloudy")
+        3 -> tr("Coperto", "Overcast")
+        45, 48 -> tr("Nebbia", "Fog")
+        51, 53, 55 -> tr("Pioviggine", "Drizzle")
+        56, 57 -> tr("Pioviggine gelata", "Freezing drizzle")
+        61 -> tr("Pioggia debole", "Light rain")
+        63 -> tr("Pioggia", "Rain")
+        65 -> tr("Pioggia forte", "Heavy rain")
+        66, 67 -> tr("Pioggia gelata", "Freezing rain")
+        71, 73, 75, 77 -> tr("Neve", "Snow")
+        80, 81, 82 -> tr("Rovesci", "Showers")
+        85, 86 -> tr("Rovesci di neve", "Snow showers")
+        95 -> tr("Temporale", "Thunderstorm")
+        96, 99 -> tr("Temporale con grandine", "Thunderstorm with hail")
         else -> "—"
     }
 

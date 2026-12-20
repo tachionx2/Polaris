@@ -1,0 +1,194 @@
+package com.tachionx.polaris.map
+
+import com.tachionx.polaris.data.MapLayer
+import com.tachionx.polaris.net.Http
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Stili mappa gratuiti. La mappa stradale vettoriale (CARTO/OSM) viene "ritinta" con le palette
+ * Polaris: Sabbia (chiaro, beige opaco) e Roccia (scuro, bruno caldo satinato).
+ */
+object MapStyles {
+    const val LIGHT_URL = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json"
+    const val DARK_URL = "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json"
+
+    private const val ESRI_SAT = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+    private const val TOPO = "https://tile.opentopomap.org/{z}/{x}/{y}.png"
+    private const val LABELS = "https://basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png"
+    private const val SEAMARKS = "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png"
+
+    private var cacheDir: File? = null
+    fun init(dir: File) { cacheDir = File(dir, "styles").apply { mkdirs() } }
+
+    /** Palette di ritintura. */
+    private data class Tint(
+        val neutralHue: Float, val neutralSat: Float,
+        val waterHue: Float, val waterSat: Float,
+        val greenHue: Float, val greenSatMul: Float,
+        val accentSatMul: Float, val lightCap: Float, val darkFloor: Float,
+    )
+
+    private val SAND = Tint(38f, 0.30f, 192f, 0.22f, 72f, 0.45f, 0.70f, 0.93f, 0.0f)
+    private val ROCK = Tint(26f, 0.22f, 200f, 0.18f, 60f, 0.35f, 0.65f, 1.0f, 0.07f)
+
+    suspend fun styleJson(layer: MapLayer, dark: Boolean, seamarks: Boolean): String = withContext(Dispatchers.Default) {
+        val base = when (layer) {
+            MapLayer.STREET -> tintedVector(dark)
+            MapLayer.SATELLITE -> raster(listOf("sat" to ESRI_SAT), 19, "© Esri, Maxar, Earthstar")
+            MapLayer.HYBRID -> raster(listOf("sat" to ESRI_SAT, "lbl" to LABELS), 19, "© Esri · © CARTO · © OpenStreetMap")
+            MapLayer.TOPO -> raster(listOf("topo" to TOPO), 17, "© OpenTopoMap (CC-BY-SA) · © OpenStreetMap")
+        }
+        if (!seamarks) base else addRaster(base, "seamarks", SEAMARKS, 18)
+    }
+
+    private fun raster(sources: List<Pair<String, String>>, maxZoom: Int, attribution: String): String {
+        val src = JSONObject()
+        val layers = JSONArray()
+        layers.put(JSONObject().put("id", "bg").put("type", "background").put("paint", JSONObject().put("background-color", "#1b1714")))
+        for ((id, url) in sources) {
+            src.put(id, JSONObject().put("type", "raster").put("tiles", JSONArray().put(url))
+                .put("tileSize", 256).put("maxzoom", maxZoom).put("attribution", attribution))
+            layers.put(JSONObject().put("id", id).put("type", "raster").put("source", id))
+        }
+        return JSONObject().put("version", 8).put("name", "polaris-raster").put("sources", src).put("layers", layers).toString()
+    }
+
+    private fun addRaster(styleJson: String, id: String, url: String, maxZoom: Int): String {
+        val o = JSONObject(styleJson)
+        o.getJSONObject("sources").put(id, JSONObject().put("type", "raster").put("tiles", JSONArray().put(url)).put("tileSize", 256).put("maxzoom", maxZoom))
+        o.getJSONArray("layers").put(JSONObject().put("id", id).put("type", "raster").put("source", id))
+        return o.toString()
+    }
+
+    private suspend fun tintedVector(dark: Boolean): String {
+        val name = if (dark) "rock.json" else "sand.json"
+        val out = cacheDir?.let { File(it, name) }
+        val raw = cacheDir?.let { File(it, if (dark) "dark_raw.json" else "light_raw.json") }
+        val url = if (dark) DARK_URL else LIGHT_URL
+        val fresh = out != null && out.exists() && System.currentTimeMillis() - out.lastModified() < 7 * 24 * 3600_000L
+        if (fresh) return out!!.readText()
+        val text = runCatching { Http.get(url) }.getOrNull()
+            ?: raw?.takeIf { it.exists() }?.readText()
+            ?: out?.takeIf { it.exists() }?.readText()
+            ?: return fallback(dark)
+        raw?.writeText(text)
+        val tinted = runCatching { tint(JSONObject(text), if (dark) ROCK else SAND, dark).toString() }.getOrDefault(text)
+        out?.writeText(tinted)
+        return tinted
+    }
+
+    private fun fallback(dark: Boolean) = JSONObject().put("version", 8).put("sources", JSONObject())
+        .put("layers", JSONArray().put(JSONObject().put("id", "bg").put("type", "background")
+            .put("paint", JSONObject().put("background-color", if (dark) "#1e1814" else "#e6dcc8")))).toString()
+
+    private fun tint(style: JSONObject, t: Tint, dark: Boolean): JSONObject {
+        val layers = style.optJSONArray("layers") ?: return style
+        for (i in 0 until layers.length()) {
+            val l = layers.getJSONObject(i)
+            val paint = l.optJSONObject("paint") ?: continue
+            val id = l.optString("id")
+            val isWater = id.contains("water", true)
+            val keys = paint.keys().asSequence().toList()
+            for (k in keys) {
+                if (!k.contains("color")) continue
+                paint.put(k, walk(paint.get(k), t, dark, isWater))
+            }
+        }
+        style.put("name", if (dark) "Polaris Roccia" else "Polaris Sabbia")
+        return style
+    }
+
+    private fun walk(v: Any, t: Tint, dark: Boolean, water: Boolean): Any = when (v) {
+        is String -> parseColor(v)?.let { recolor(it, t, dark, water) } ?: v
+        is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) a.put(walk(v.get(i), t, dark, water)) }
+        is JSONObject -> {
+            val o = JSONObject()
+            v.keys().forEach { k -> o.put(k, walk(v.get(k), t, dark, water)) }
+            o
+        }
+        else -> v
+    }
+
+    private data class Rgba(val r: Float, val g: Float, val b: Float, val a: Float)
+
+    private fun parseColor(s0: String): Rgba? {
+        val s = s0.trim().lowercase()
+        if (s.startsWith("#")) {
+            val h = s.substring(1)
+            return when (h.length) {
+                3 -> Rgba(h[0].digitToInt(16) * 17 / 255f, h[1].digitToInt(16) * 17 / 255f, h[2].digitToInt(16) * 17 / 255f, 1f)
+                6 -> Rgba(h.substring(0, 2).toInt(16) / 255f, h.substring(2, 4).toInt(16) / 255f, h.substring(4, 6).toInt(16) / 255f, 1f)
+                8 -> Rgba(h.substring(0, 2).toInt(16) / 255f, h.substring(2, 4).toInt(16) / 255f, h.substring(4, 6).toInt(16) / 255f, h.substring(6, 8).toInt(16) / 255f)
+                else -> null
+            }
+        }
+        val m = Regex("""^(rgba?|hsla?)\(([^)]*)\)$""").find(s) ?: return null
+        val parts = m.groupValues[2].split(',').map { it.trim().removeSuffix("%") }
+        val nums = parts.map { it.toFloatOrNull() ?: return null }
+        if (nums.size < 3) return null
+        val a = nums.getOrElse(3) { 1f }
+        return if (m.groupValues[1].startsWith("rgb")) Rgba(nums[0] / 255f, nums[1] / 255f, nums[2] / 255f, a)
+        else hslToRgb(nums[0], nums[1] / 100f, nums[2] / 100f, a)
+    }
+
+    private fun rgbToHsl(c: Rgba): FloatArray {
+        val mx = max(c.r, max(c.g, c.b))
+        val mn = min(c.r, min(c.g, c.b))
+        val l = (mx + mn) / 2
+        if (mx == mn) return floatArrayOf(0f, 0f, l)
+        val d = mx - mn
+        val s = if (l > 0.5f) d / (2 - mx - mn) else d / (mx + mn)
+        val h = when (mx) {
+            c.r -> ((c.g - c.b) / d + (if (c.g < c.b) 6 else 0))
+            c.g -> ((c.b - c.r) / d + 2)
+            else -> ((c.r - c.g) / d + 4)
+        } * 60f
+        return floatArrayOf(h, s, l)
+    }
+
+    private fun hslToRgb(h: Float, s: Float, l: Float, a: Float): Rgba {
+        val c = (1 - abs(2 * l - 1)) * s
+        val hp = ((h % 360) + 360) % 360 / 60f
+        val x = c * (1 - abs(hp % 2 - 1))
+        val (r1, g1, b1) = when {
+            hp < 1 -> Triple(c, x, 0f)
+            hp < 2 -> Triple(x, c, 0f)
+            hp < 3 -> Triple(0f, c, x)
+            hp < 4 -> Triple(0f, x, c)
+            hp < 5 -> Triple(x, 0f, c)
+            else -> Triple(c, 0f, x)
+        }
+        val m = l - c / 2
+        return Rgba(r1 + m, g1 + m, b1 + m, a)
+    }
+
+    private fun recolor(c: Rgba, t: Tint, dark: Boolean, water: Boolean): String {
+        val (h, s, l) = rgbToHsl(c).let { Triple(it[0], it[1], it[2]) }
+        var nh: Float
+        var ns: Float
+        var nl = l
+        when {
+            water || (h in 175f..260f && s > 0.12f) -> { nh = t.waterHue; ns = min(max(s, 0.10f), t.waterSat) }
+            s < 0.12f -> {
+                nh = t.neutralHue
+                // Più saturazione nei toni medi, meno sui bianchi e neri estremi (effetto opaco)
+                ns = t.neutralSat * (1f - abs(l - 0.5f) * 1.1f).coerceIn(0.25f, 1f)
+            }
+            h in 60f..175f -> { nh = t.greenHue; ns = s * t.greenSatMul }
+            else -> { nh = h; ns = s * t.accentSatMul }
+        }
+        if (!dark) nl = min(nl, t.lightCap) else nl = max(nl, t.darkFloor)
+        val o = hslToRgb(nh, ns.coerceIn(0f, 1f), nl.coerceIn(0f, 1f), c.a)
+        fun b(v: Float) = (v * 255).roundToInt().coerceIn(0, 255)
+        return if (c.a >= 0.999f) String.format("#%02x%02x%02x", b(o.r), b(o.g), b(o.b))
+        else "rgba(${b(o.r)},${b(o.g)},${b(o.b)},${"%.3f".format(java.util.Locale.US, c.a)})"
+    }
+}

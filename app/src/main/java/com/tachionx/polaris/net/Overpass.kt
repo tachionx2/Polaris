@@ -10,7 +10,9 @@ data class SpeedCamera(val id: Long, val ll: LL, val maxspeed: Int?, val directi
 
 data class RoadInfo(val name: String?, val ref: String?, val highway: String?, val limit: Int?, val inferred: Boolean, val surface: String?)
 
-data class PoiCategory(val id: String, val label: String, val emoji: String, val filter: String)
+data class PoiCategory(val id: String, private val it: String, private val en: String, val emoji: String, val filter: String) {
+    val label get() = com.tachionx.polaris.data.tr(it, en)
+}
 
 /** Dati OSM in tempo reale tramite Overpass: autovelox, limiti di velocità, punti di interesse. */
 object Overpass {
@@ -21,29 +23,29 @@ object Overpass {
     )
 
     val categories = listOf(
-        PoiCategory("fuel", "Benzina", "⛽", """["amenity"="fuel"]"""),
-        PoiCategory("charge", "Ricarica EV", "🔌", """["amenity"="charging_station"]"""),
-        PoiCategory("cafe", "Bar", "☕", """["amenity"~"^(cafe|bar|pub)$"]"""),
-        PoiCategory("food", "Ristoranti", "🍝", """["amenity"~"^(restaurant|fast_food)$"]"""),
-        PoiCategory("church", "Chiese", "⛪", """["amenity"="place_of_worship"]"""),
-        PoiCategory("museum", "Musei", "🏛️", """["tourism"~"^(museum|gallery)$"]"""),
-        PoiCategory("sight", "Attrazioni", "📸", """["tourism"~"^(attraction|viewpoint|artwork)$"]"""),
-        PoiCategory("hospital", "Ospedali", "🏥", """["amenity"~"^(hospital|clinic)$"]"""),
-        PoiCategory("pharmacy", "Farmacie", "💊", """["amenity"="pharmacy"]"""),
-        PoiCategory("super", "Supermercati", "🛒", """["shop"~"^(supermarket|convenience)$"]"""),
-        PoiCategory("mall", "Centri comm.", "🏬", """["shop"~"^(mall|department_store)$"]"""),
-        PoiCategory("shop", "Negozi", "🛍️", """["shop"]"""),
-        PoiCategory("hotel", "Hotel", "🛏️", """["tourism"~"^(hotel|guest_house|hostel|camp_site)$"]"""),
-        PoiCategory("parking", "Parcheggi", "🅿️", """["amenity"="parking"]"""),
-        PoiCategory("atm", "Bancomat", "🏧", """["amenity"~"^(atm|bank)$"]"""),
-        PoiCategory("station", "Stazioni", "🚉", """["railway"~"^(station|halt)$"]"""),
-        PoiCategory("police", "Polizia", "👮", """["amenity"="police"]"""),
-        PoiCategory("repair", "Officine", "🔧", """["shop"~"^(car_repair|motorcycle_repair|bicycle|tyres)$"]"""),
-        PoiCategory("school", "Istituti", "🏫", """["amenity"~"^(school|university|college|townhall)$"]"""),
-        PoiCategory("water", "Fontanelle", "🚰", """["amenity"="drinking_water"]"""),
-        PoiCategory("toilet", "Bagni", "🚻", """["amenity"="toilets"]"""),
-        PoiCategory("shelter", "Rifugi", "🏔️", """["tourism"~"^(alpine_hut|wilderness_hut)$"]"""),
-        PoiCategory("marina", "Porti", "⚓", """["leisure"~"^(marina|slipway)$"]"""),
+        PoiCategory("fuel", "Benzina", "Fuel", "⛽", """["amenity"="fuel"]"""),
+        PoiCategory("charge", "Ricarica EV", "EV charging", "🔌", """["amenity"="charging_station"]"""),
+        PoiCategory("cafe", "Bar", "Cafés & bars", "☕", """["amenity"~"^(cafe|bar|pub)$"]"""),
+        PoiCategory("food", "Ristoranti", "Restaurants", "🍝", """["amenity"~"^(restaurant|fast_food)$"]"""),
+        PoiCategory("church", "Chiese", "Churches", "⛪", """["amenity"="place_of_worship"]"""),
+        PoiCategory("museum", "Musei", "Museums", "🏛️", """["tourism"~"^(museum|gallery)$"]"""),
+        PoiCategory("sight", "Attrazioni", "Sights", "📸", """["tourism"~"^(attraction|viewpoint|artwork)$"]"""),
+        PoiCategory("hospital", "Ospedali", "Hospitals", "🏥", """["amenity"~"^(hospital|clinic)$"]"""),
+        PoiCategory("pharmacy", "Farmacie", "Pharmacies", "💊", """["amenity"="pharmacy"]"""),
+        PoiCategory("super", "Supermercati", "Supermarkets", "🛒", """["shop"~"^(supermarket|convenience)$"]"""),
+        PoiCategory("mall", "Centri comm.", "Malls", "🏬", """["shop"~"^(mall|department_store)$"]"""),
+        PoiCategory("shop", "Negozi", "Shops", "🛍️", """["shop"]"""),
+        PoiCategory("hotel", "Hotel", "Hotels", "🛏️", """["tourism"~"^(hotel|guest_house|hostel|camp_site)$"]"""),
+        PoiCategory("parking", "Parcheggi", "Parking", "🅿️", """["amenity"="parking"]"""),
+        PoiCategory("atm", "Bancomat", "ATM / banks", "🏧", """["amenity"~"^(atm|bank)$"]"""),
+        PoiCategory("station", "Stazioni", "Stations", "🚉", """["railway"~"^(station|halt)$"]"""),
+        PoiCategory("police", "Polizia", "Police", "👮", """["amenity"="police"]"""),
+        PoiCategory("repair", "Officine", "Repairs", "🔧", """["shop"~"^(car_repair|motorcycle_repair|bicycle|tyres)$"]"""),
+        PoiCategory("school", "Istituti", "Schools & offices", "🏫", """["amenity"~"^(school|university|college|townhall)$"]"""),
+        PoiCategory("water", "Fontanelle", "Drinking water", "🚰", """["amenity"="drinking_water"]"""),
+        PoiCategory("toilet", "Bagni", "Toilets", "🚻", """["amenity"="toilets"]"""),
+        PoiCategory("shelter", "Rifugi", "Mountain huts", "🏔️", """["tourism"~"^(alpine_hut|wilderness_hut)$"]"""),
+        PoiCategory("marina", "Porti", "Marinas", "⚓", """["leisure"~"^(marina|slipway)$"]"""),
     )
 
     private suspend fun query(q: String): JSONObject {
@@ -113,10 +115,10 @@ object Overpass {
             val lon = if (e.has("lon")) e.getDouble("lon") else e.optJSONObject("center")?.optDouble("lon") ?: continue
             val t = e.optJSONObject("tags") ?: JSONObject()
             val kind = when {
-                t.optString("enforcement") == "average_speed" -> "Tutor / velocità media"
-                t.optString("enforcement") == "traffic_signals" -> "Semaforo T-red"
-                t.optString("highway") == "speed_camera" || t.optString("enforcement") == "maxspeed" -> "Autovelox"
-                else -> "Controllo"
+                t.optString("enforcement") == "average_speed" -> com.tachionx.polaris.data.tr("Tutor / velocità media", "Average speed")
+                t.optString("enforcement") == "traffic_signals" -> com.tachionx.polaris.data.tr("Semaforo T-red", "Red light camera")
+                t.optString("highway") == "speed_camera" || t.optString("enforcement") == "maxspeed" -> com.tachionx.polaris.data.tr("Autovelox", "Speed camera")
+                else -> com.tachionx.polaris.data.tr("Controllo", "Enforcement")
             }
             val dir = t.optString("direction").toDoubleOrNull() ?: t.optString("camera:direction").toDoubleOrNull()
             out.add(SpeedCamera(e.getLong("id"), LL(lat, lon), parseMaxspeed(t.optString("maxspeed"), ""), dir, kind))
