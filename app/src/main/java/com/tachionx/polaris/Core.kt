@@ -125,7 +125,8 @@ object Core {
         // Limite di velocità della strada
         val moved = lastRoadAt?.let { Geo.dist(it, f.ll) } ?: Double.MAX_VALUE
         val vehicleOnRoad = p.vehicle != Vehicle.BOAT && p.vehicle != Vehicle.FOOT
-        if (vehicleOnRoad && roadJob?.isActive != true && (moved > 120 || System.currentTimeMillis() - lastRoadTime > 25_000)) {
+        val sinceRoad = System.currentTimeMillis() - lastRoadTime
+        if (vehicleOnRoad && roadJob?.isActive != true && ((moved > 200 && sinceRoad > 6_000) || (moved > 30 && sinceRoad > 30_000) || road.value == null && sinceRoad > 10_000)) {
             lastRoadAt = f.ll
             lastRoadTime = System.currentTimeMillis()
             roadJob = scope.launch {

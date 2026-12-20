@@ -120,8 +120,36 @@ class MainActivity : ComponentActivity() {
         }
         data ?: return
         if (data.scheme == "geo") { openGeo(data); return }
+        if (data.scheme == "polaris") { openPolaris(data); return }
         if (data.scheme == "content" || data.scheme == "file") vm.importUri(data, displayName(data))
         setIntent(Intent())
+    }
+
+    /** Collegamenti polaris://… (scorciatoie, widget, automazioni). */
+    private fun openPolaris(u: Uri) {
+        when (u.host) {
+            "navigate" -> {
+                val lat = u.getQueryParameter("lat")?.toDoubleOrNull()
+                val lon = u.getQueryParameter("lon")?.toDoubleOrNull()
+                val q = u.getQueryParameter("q")
+                if (lat != null && lon != null) vm.navigateTo(Place(u.getQueryParameter("name") ?: tr("Destinazione", "Destination"), "", LL(lat, lon)))
+                else if (q != null) openText(q)
+            }
+            "start" -> if (vm.mode.value == Mode.PREVIEW) vm.startNav()
+            "end" -> if (Core.nav.state.value.active) vm.endNav() else vm.mode.value = Mode.MAP
+            "hud" -> vm.mode.value = Mode.HUD
+            "plan" -> vm.startPlanner()
+            "record" -> vm.toggleRecording()
+            "where" -> Core.speakWhereAmI()
+            "sos" -> vm.open(com.tachionx.polaris.ui.Sheet.SOS)
+            "theme" -> {
+                val d = u.getQueryParameter("dark")
+                Core.settings.update { it.copy(theme = when (d) { "1" -> com.tachionx.polaris.data.ThemeMode.DARK; "0" -> com.tachionx.polaris.data.ThemeMode.LIGHT; else -> com.tachionx.polaris.data.ThemeMode.AUTO }) }
+            }
+            "sheet" -> runCatching { com.tachionx.polaris.ui.Sheet.valueOf(u.getQueryParameter("name") ?: "") }.getOrNull()?.let { s ->
+                if (s == com.tachionx.polaris.ui.Sheet.FUEL) vm.loadFuel() else vm.open(s)
+            }
+        }
     }
 
     private fun openGeo(u: Uri) {
