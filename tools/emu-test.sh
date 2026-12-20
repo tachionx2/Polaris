@@ -15,7 +15,7 @@ adb shell am start -n $PKG/.MainActivity
 sleep 25; fix 45.0705 7.6870; sleep 10
 adb exec-out screencap -p > $OUT/01_map.png
 # scheda ricerca
-adb shell input tap 540 230; sleep 4
+adb shell input tap 540 200; sleep 4
 adb exec-out screencap -p > $OUT/02_search.png
 adb shell input keyevent 4; sleep 2
 # navigazione verso un punto (deep link)

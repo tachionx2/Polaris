@@ -37,8 +37,14 @@ class TripService : Service() {
         }
         createChannel(this)
         val n = build(tr("Polaris attivo", "Polaris active"))
-        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-        else startForeground(ID, n)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            else startForeground(ID, n)
+        } catch (e: Exception) {
+            // es. permesso posizione revocato: non far chiudere l'app
+            stopSelf()
+            return START_NOT_STICKY
+        }
         Core.location.start()
         if (wake == null) {
             wake = (getSystemService(Context.POWER_SERVICE) as PowerManager)
