@@ -240,6 +240,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun planRoute() {
+        android.util.Log.i("POLAPP", "planRoute dests=${destinations.value.size}")
         val dests = destinations.value
         if (dests.isEmpty()) return
         val start = origin.value?.ll ?: myLL
@@ -319,6 +320,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun startNav() {
+        android.util.Log.i("POLAPP", "startNav routes=${routes.value.size} idx=${routeIndex.value} busy=${routing.value} mode=${mode.value}")
         val r = routes.value.getOrNull(routeIndex.value)
         if (r == null) {
             if (routing.value) Core.toast(tr("Sto ancora calcolando il percorso…", "Still computing the route…"))
@@ -377,6 +379,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun confirmPick() {
+        android.util.Log.i("POLAPP", "confirmPick pick=${pick.value}")
         val ll = map?.screenCenter() ?: return
         onMapPick(ll)
     }

@@ -29,6 +29,7 @@ shot 01_map
 adb shell am start -a android.intent.action.VIEW -d "polaris://navigate?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova" $PKG
 sleep 20
 shot 02_preview
+dump > $OUT/ui_preview.xml
 tapText "Avvia"; sleep 6
 LAT=45.0705; LON=7.6870
 for i in $(seq 1 8); do LAT=$(echo "$LAT - 0.00035" | bc); LON=$(echo "$LON - 0.0004" | bc); fix $LAT $LON; sleep 1.5; done
@@ -71,6 +72,6 @@ shot 10_plan_vertex_moved
 
 adb shell run-as $PKG ls files/styles > $OUT/styles.txt 2>&1 || true
 adb logcat -d > $OUT/logcat.txt
-grep -nE "POLTEST|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -120 > $OUT/errors.txt
+grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -120 > $OUT/errors.txt
 echo "--- errori ---"; cat $OUT/errors.txt
 exit 0

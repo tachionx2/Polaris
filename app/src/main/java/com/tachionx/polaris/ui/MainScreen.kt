@@ -82,6 +82,7 @@ fun MainScreen(vm: MainVm) {
     val fix by Core.location.fix.collectAsState()
     val nav by Core.nav.state.collectAsState()
     val mode by vm.mode.collectAsState()
+    LaunchedEffect(mode) { android.util.Log.i("POLAPP", "mode=$mode") }
     val sheet by vm.sheet.collectAsState()
     val follow by vm.followUser.collectAsState()
     val headingUp by vm.headingUp.collectAsState()

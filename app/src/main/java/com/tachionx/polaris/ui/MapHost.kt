@@ -75,6 +75,7 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                 vm.onCameraIdle()
             }
             map.addOnMapClickListener { latLng ->
+                android.util.Log.i("POLAPP", "mapClick")
                 val ll = LL(latLng.latitude, latLng.longitude)
                 val pt = map.projection.toScreenLocation(latLng)
                 when {
