@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [ ci-test ]
+permissions:
+  contents: write
 jobs:
   emu:
     runs-on: ubuntu-latest
@@ -32,6 +34,11 @@ jobs:
           ram-size: 3072M
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: ./tools/emu-test.sh
-      - uses: actions/upload-artifact@v4
+      - name: Pubblica screenshot sul ramo test-shots
         if: always()
-        with: { name: shots, path: shots }
+        run: |
+          cd shots
+          git init -q -b test-shots
+          git config user.name ci; git config user.email ci@example.com
+          git add -A; git commit -qm "shots ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" test-shots
