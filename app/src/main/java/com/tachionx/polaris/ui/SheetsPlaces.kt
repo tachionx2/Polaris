@@ -168,8 +168,8 @@ fun PlaceSheet(vm: MainVm) {
                 SecondaryBtn(tr("Naviga", "Navigate"), Modifier.weight(0.7f)) { vm.navigateTo(place) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryBtn(tr("Sposta qui (posizione attuale)", "Move here (current)"), Modifier.weight(1.3f)) { vm.saveParking(); vm.showParking() }
-                SecondaryBtn(tr("Rimuovi", "Remove"), Modifier.weight(0.7f)) { vm.clearParking() }
+                SecondaryBtn(tr("Aggiorna qui", "Update here"), Modifier.weight(1f)) { vm.saveParking(); vm.showParking() }
+                SecondaryBtn(tr("Rimuovi", "Remove"), Modifier.weight(1f)) { vm.clearParking() }
             }
             Text(tr("Il puntatore sulla mappa ruota con la bussola: segui la freccia anche senza avviare un percorso.",
                 "The map pointer turns with the compass: follow the arrow even without starting a route."),

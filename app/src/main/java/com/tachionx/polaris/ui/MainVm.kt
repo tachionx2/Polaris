@@ -660,7 +660,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         sheet.value = Sheet.PLACE
         followUser.value = false
         val me = myLL
-        if (me != null && Geo.dist(me, p) > 30) map?.fit(listOf(me, p), padPx = 160, bottomPx = 420) else map?.moveTo(p, 17.5)
+        if (me != null && Geo.dist(me, p) > 30) map?.fit(listOf(me, p), padPx = 170, bottomPx = 1050) else map?.moveTo(p, 17.5)
     }
 
     fun backToParking() {
