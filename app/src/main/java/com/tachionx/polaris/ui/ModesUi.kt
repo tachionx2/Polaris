@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
@@ -216,11 +217,11 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
             Pill(tr("Rilievo", "Relief"), selected = p.layer == MapLayer.TOPO, emoji = "⛰️") { vm.settings.update { it.copy(layer = MapLayer.TOPO) } }
             Pill(tr("Strade", "Roads"), selected = p.layer == MapLayer.STREET, emoji = "🛣️") { vm.settings.update { it.copy(layer = MapLayer.STREET) } }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryBtn(tr("Esci", "Exit"), Modifier.weight(0.8f)) { vm.exitPlanner() }
-            SecondaryBtn(tr("Annulla ↶", "Undo ↶"), Modifier.weight(0.9f)) { vm.planUndo() }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundBtn(Icons.Filled.Close, tr("Esci", "Exit"), size = 46.dp) { vm.exitPlanner() }
+            RoundBtn(Icons.AutoMirrored.Filled.Undo, tr("Annulla", "Undo"), size = 46.dp) { vm.planUndo() }
             SecondaryBtn("📍 " + tr("Punto", "Point") + if (wps.isNotEmpty()) " (${wps.size})" else "", Modifier.weight(1f)) { addWp = true }
-            PrimaryBtn(tr("Salva", "Save"), Modifier.weight(0.9f)) { save = true }
+            PrimaryBtn(tr("Salva", "Save"), Modifier.weight(1f)) { save = true }
         }
     }
     if (save) {

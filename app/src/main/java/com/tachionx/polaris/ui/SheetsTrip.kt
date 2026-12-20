@@ -136,7 +136,7 @@ fun DashSheet(vm: MainVm) {
         if (p.vehicle in listOf(Vehicle.CAR, Vehicle.MOTO, Vehicle.OFFROAD, Vehicle.BOAT)) {
             val units = live.distanceM / 1000 * p.consumption / 100
             StatRow {
-                Stat(tr("Consumo stimato", "Est. consumption"), "${f1(units)} ${if (p.fuel == Fuel.ELETTRICO) "kWh" else if (p.fuel == Fuel.METANO) "kg" else "l"}", Modifier.weight(1f))
+                Stat(tr("Consumo", "Fuel used"), "${f1(units)} ${if (p.fuel == Fuel.ELETTRICO) "kWh" else if (p.fuel == Fuel.METANO) "kg" else "l"}", Modifier.weight(1f))
                 Stat(tr("Costo", "Cost"), "€ ${f1(units * p.fuelPrice)}", Modifier.weight(1f))
                 Stat(tr("Media", "Rate"), "${f1(p.consumption.toDouble())}/100km", Modifier.weight(1f))
             }

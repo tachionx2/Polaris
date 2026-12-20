@@ -9,6 +9,7 @@ for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb 
 adb shell settings put secure location_mode 3 || true
 adb shell appops set $PKG android:mock_location allow || true
 adb logcat -c
+adb shell settings put global hide_error_dialogs 1 || true
 fix() { adb emu geo fix $2 $1 ${3:-240}; }
 fix 45.0703 7.6869
 adb shell am start -n $PKG/.MainActivity

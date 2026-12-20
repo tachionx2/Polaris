@@ -69,7 +69,7 @@ object MapStyles {
     }
 
     private suspend fun tintedVector(dark: Boolean): String {
-        val name = if (dark) "rock.json" else "sand.json"
+        val name = if (dark) "rock_v2.json" else "sand_v2.json"
         val out = cacheDir?.let { File(it, name) }
         val raw = cacheDir?.let { File(it, if (dark) "dark_raw.json" else "light_raw.json") }
         val url = if (dark) DARK_URL else LIGHT_URL
@@ -93,6 +93,12 @@ object MapStyles {
         val layers = style.optJSONArray("layers") ?: return style
         for (i in 0 until layers.length()) {
             val l = layers.getJSONObject(i)
+            val lid = l.optString("id")
+            // Mappa minimalista: niente numeri civici e meno rumore visivo
+            if (lid.contains("housenumber", true) || lid.contains("housenum", true)) {
+                l.put("layout", (l.optJSONObject("layout") ?: JSONObject()).put("visibility", "none"))
+                continue
+            }
             val paint = l.optJSONObject("paint") ?: continue
             val id = l.optString("id")
             val isWater = id.contains("water", true)
@@ -183,6 +189,7 @@ object MapStyles {
                 ns = t.neutralSat * (1f - abs(l - 0.5f) * 1.1f).coerceIn(0.25f, 1f)
             }
             h in 60f..175f -> { nh = t.greenHue; ns = s * t.greenSatMul }
+            h in 260f..345f -> { nh = 20f; ns = s * 0.55f }
             else -> { nh = h; ns = s * t.accentSatMul }
         }
         if (!dark) nl = min(nl, t.lightCap) else nl = max(nl, t.darkFloor)

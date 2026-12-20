@@ -137,7 +137,7 @@ fun MainScreen(vm: MainVm) {
             var zoom = zoomForSpeed(f.kmh)
             val near = nav.distToNext < maxOf(140.0, f.kmh * 3.0)
             if (p.autoZoomTurns && near && f.kmh < p.autoZoomBelowKmh && nav.next != null) {
-                zoom = if (nav.distToNext < 70) 19.2 else 18.4
+                zoom = if (nav.distToNext < 70) 18.7 else 18.1
             }
             m.moveTo(usePos, zoom, bearing?.toDouble() ?: 0.0, if (p.tilt3d) 55.0 else 0.0, 900, topPad = screenH * 0.42)
         } else if (!overview) {
@@ -183,7 +183,7 @@ fun MainScreen(vm: MainVm) {
                 when (mode) {
                     Mode.NAV -> {
                         ManeuverBanner(nav)
-                        nav.message?.let { msg ->
+                        nav.message?.takeIf { !nav.rerouting }?.let { msg ->
                             Text(msg, color = pal.text, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(10.dp))
                                 .background(pal.surface).clickable { Core.nav.clearMessage() }.padding(horizontal = 10.dp, vertical = 5.dp))
                         }
@@ -303,7 +303,7 @@ fun MainScreen(vm: MainVm) {
                         BarItem(if (recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, if (recording) tr("Stop", "Stop") else tr("Registra", "Record"),
                             tint = if (recording) pal.danger else null) { vm.toggleRecording() }
                         BarItem(Icons.Filled.Edit, tr("Disegna", "Draw")) { vm.startPlanner() }
-                        BarItem(null, "HUD", label = "HUD") { vm.mode.value = Mode.HUD }
+                        BarItem(null, "Head-up", label = "HUD") { vm.mode.value = Mode.HUD }
                         BarItem(Icons.Filled.Settings, tr("Opzioni", "Settings")) { vm.open(Sheet.SETTINGS) }
                     }
                     Mode.NAV -> Box(Modifier.navigationBarsPadding()) {
