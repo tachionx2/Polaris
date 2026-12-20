@@ -102,6 +102,12 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     val myLL: LL? get() = Core.location.fix.value?.ll
 
+    /** Posizione salvata del veicolo (mostrata sempre sulla mappa con l'icona P). */
+    val parkingSpot = MutableStateFlow<LL?>(null)
+    val parkingTime = MutableStateFlow<Long?>(null)
+    private var vehicleBeforeParkingWalk: Vehicle? = null
+
+    // Inizializzazione: dopo tutte le proprietà, per evitare valori ancora nulli
     init { loadParking() }
 
     fun open(s: Sheet) { sheet.value = s }
@@ -616,10 +622,6 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------ PARCHEGGIO / ANCORA ------------------------------
 
-    /** Posizione salvata del veicolo (mostrata sempre sulla mappa con l'icona P). */
-    val parkingSpot = MutableStateFlow<LL?>(null)
-    val parkingTime = MutableStateFlow<Long?>(null)
-    private var vehicleBeforeParkingWalk: Vehicle? = null
 
     private fun loadParking() {
         val parts = settings.getString("parking")?.split(',')
