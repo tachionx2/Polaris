@@ -4,7 +4,10 @@ set -x
 OUT=shots; mkdir -p $OUT
 PKG=com.tachionx.polaris
 adb wait-for-device
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+# attende che il sistema sia davvero pronto (servizio pacchetti attivo), poi installa con tentativi
+for k in $(seq 1 30); do adb shell pm path android >/dev/null 2>&1 && break; sleep 5; done
+sleep 20
+for k in 1 2 3 4 5 6; do adb install -r app/build/outputs/apk/debug/app-debug.apk && break; sleep 15; done
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
 adb shell cmd location set-location-enabled true || true
 adb logcat -c
