@@ -7,20 +7,27 @@ adb wait-for-device
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
 adb shell cmd location set-location-enabled true || true
-adb shell pm disable-user --user 0 com.google.android.inputmethod.latin || true
-adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
-sleep 3
 adb logcat -c
 adb shell settings put global hide_error_dialogs 1 || true
 fix() { adb emu geo fix $2 $1 ${3:-240}; }
-shot() { adb shell log -t POLTEST "SHOT $1"; sleep 1; adb exec-out screencap -p > $OUT/$1.png; }
 dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml; }
+# chiude i dialoghi "isn't responding" dell'emulatore (lento su CI), premendo "Wait"
+dismissAnr() {
+  for k in 1 2 3; do
+    local d; d=$(dump)
+    echo "$d" | grep -q "isn't responding" || return 0
+    local w; w=$(echo "$d" | tr '>' '\n' | grep -F 'text="Wait"' | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 | grep -o '[0-9]*' | tr '\n' ' ')
+    [ -n "$w" ] && { set -- $w; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); adb shell log -t POLTEST "ANR dismissed"; sleep 2; }
+  done
+}
 # tocca il primo elemento che contiene il testo indicato
 tapText() {
+  dismissAnr
   local b; b=$(dump | tr '>' '\n' | grep -F "text=\"$1" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 | grep -o '[0-9]*' | tr '\n' ' ')
   if [ -z "$b" ]; then echo "NON TROVATO: $1"; adb shell log -t POLTEST "MISSING $1"; return 1; fi
   set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); adb shell log -t POLTEST "TAP ok"
 }
+shot() { dismissAnr; adb shell log -t POLTEST "SHOT $1"; sleep 1; adb exec-out screencap -p > $OUT/$1.png; }
 CX=540; CY=1170
 
 fix 45.0703 7.6869
