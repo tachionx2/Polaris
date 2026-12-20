@@ -56,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -194,7 +196,7 @@ fun MainScreen(vm: MainVm) {
                 })
             return@PolarisTheme
         }
-        Box(Modifier.fillMaxSize().background(pal.bg)) {
+        Box(Modifier.fillMaxSize().background(pal.bg).onGloballyPositioned { vm.rootPx.value = it.size.height }) {
             MapHost(vm, mapReady, Modifier.fillMaxSize())
 
             // ---------------- ALTO ----------------
@@ -318,11 +320,20 @@ fun MainScreen(vm: MainVm) {
             }
 
             // ---------------- BASSO ----------------
-            // Mirino al centro esatto della mappa (scelta punto, pianificatore)
-            if (pick != null) PickCrosshair(Modifier.align(Alignment.Center))
-            else if (mode == Mode.PLAN) PlanCrosshair(Modifier.align(Alignment.Center))
+            // Mirino al centro dell'area di mappa visibile (scelta punto, pianificatore)
+            val rootPx by vm.rootPx.collectAsState()
+            val bottomPx by vm.bottomPx.collectAsState()
+            LaunchedEffect(bottomPx, ready) { vm.map?.focusBottomPx = bottomPx }
+            val focusY = ((rootPx - bottomPx).coerceAtLeast(rootPx / 3)) / 2
+            if (pick != null || mode == Mode.PLAN) {
+                val half = with(LocalDensity.current) { (if (pick != null) 64.dp else 22.dp).roundToPx() }
+                Box(Modifier.align(Alignment.TopCenter).offset { androidx.compose.ui.unit.IntOffset(0, focusY - half) }) {
+                    if (pick != null) PickCrosshair() else PlanCrosshair()
+                }
+            }
 
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .onGloballyPositioned { vm.bottomPx.value = it.size.height }) {
                 if (pick != null) {
                     Box(Modifier.navigationBarsPadding()) { PickPanel(vm) }
                 } else {
@@ -517,8 +528,8 @@ fun PickPanel(vm: MainVm) {
             },
             color = pal.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
         )
-        Text(tr("Sposta la mappa: il punto è sotto il mirino rosso. Puoi anche toccare la mappa per centrarla.",
-            "Move the map: the point is under the red crosshair. You can also tap the map to center it."), color = pal.textDim, fontSize = 12.sp)
+        Text(tr("Trascina la mappa: il punto è sotto il mirino rosso (o tocca la mappa per centrarla).",
+            "Drag the map: the point is under the red crosshair (or tap the map to center it)."), color = pal.textDim, fontSize = 12.sp)
         Text(name ?: tr("Cerco l'indirizzo…", "Looking up address…"), color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(top = 8.dp), maxLines = 2)
         c?.let { Text("${it}  ·  ${Geo.dms(it)}", color = pal.textDim, fontSize = 11.sp) }

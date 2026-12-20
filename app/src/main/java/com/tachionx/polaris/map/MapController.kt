@@ -187,12 +187,16 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         }))
     }
 
-    /** Punto geografico esattamente al centro della mappa (dove sta il mirino). */
+    /** Altezza (px) dei pannelli in basso: il mirino sta al centro dell'area di mappa visibile sopra di essi. */
+    var focusBottomPx: Int = 0
+
+    /** Punto geografico sotto il mirino (centro dell'area di mappa visibile). */
     fun screenCenter(): LL {
         val w = view.width
         val h = view.height
         if (w <= 0 || h <= 0) return center()
-        val ll = map.projection.fromScreenLocation(android.graphics.PointF(w / 2f, h / 2f))
+        val y = ((h - focusBottomPx).coerceAtLeast(h / 3)) / 2f
+        val ll = map.projection.fromScreenLocation(android.graphics.PointF(w / 2f, y))
         return LL(ll.latitude, ll.longitude)
     }
 
@@ -237,6 +241,13 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
             .build()
         if (durationMs <= 0) map.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
         else map.easeCamera(CameraUpdateFactory.newCameraPosition(pos), durationMs)
+    }
+
+    /** Sposta la mappa in modo che [ll] finisca esattamente sotto il mirino. */
+    fun moveToFocus(ll: LL, zoom: Double? = null, durationMs: Int = 400) {
+        val h = view.height
+        val bottom = if (h > 0) focusBottomPx.coerceAtMost(h * 2 / 3) else 0
+        moveTo(ll, zoom, bearing = 0.0, tilt = 0.0, durationMs = durationMs, bottomPad = bottom.toDouble())
     }
 
     fun fit(pts: List<LL>, padPx: Int = 120, bottomPx: Int = 0) {

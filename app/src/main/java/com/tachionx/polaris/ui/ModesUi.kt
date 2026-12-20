@@ -23,7 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapVert
@@ -228,7 +231,7 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
             }
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
-        if (prof.size >= 2) ElevationProfile(prof, Modifier.padding(top = 8.dp), height = 80.dp)
+        if (prof.size >= 2 && sel == null) ElevationProfile(prof, Modifier.padding(top = 6.dp), height = 52.dp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(tr("Linea libera", "Free line"), selected = !snap, emoji = "📏") { vm.planSnap.value = false }
             Pill(tr("Segui sentieri/strade", "Follow trails/roads"), selected = snap, emoji = "🥾") { vm.planSnap.value = true }
@@ -248,15 +251,15 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when (selIdx) { 0 -> tr("Partenza", "Start"); anchors.lastIndex -> tr("Arrivo", "End"); else -> tr("Vertice", "Vertex") + " ${selIdx + 1}" } +
-                        tr(" · sposta la mappa e premi \"Qui\"", " · move the map and press \"Here\""),
+                        tr(": trascina la mappa sotto il mirino e premi \"Sposta qui\"", ": drag the map under the crosshair and press \"Move here\""),
                     color = pal.text, fontSize = 12.sp, modifier = Modifier.weight(1f),
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 PrimaryBtn(tr("Sposta qui", "Move here"), Modifier.weight(1f)) { vm.planMoveSelectedToCenter() }
-                SecondaryBtn(tr("＋ Dopo", "＋ After"), Modifier.weight(0.8f)) { vm.planInsertAfterSelected() }
-                SecondaryBtn(tr("Elimina", "Delete"), Modifier.weight(0.8f)) { vm.planDeleteSelected() }
-                RoundBtn(Icons.Filled.Close, tr("Fine", "Done"), size = 44.dp) { vm.planSelect(null) }
+                RoundBtn(Icons.Filled.AddLocationAlt, tr("Inserisci un punto dopo", "Insert point after"), size = 46.dp) { vm.planInsertAfterSelected() }
+                RoundBtn(Icons.Filled.Delete, tr("Elimina vertice", "Delete vertex"), size = 46.dp, tint = pal.danger) { vm.planDeleteSelected() }
+                RoundBtn(Icons.Filled.Check, tr("Fine", "Done"), size = 46.dp) { vm.planSelect(null) }
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

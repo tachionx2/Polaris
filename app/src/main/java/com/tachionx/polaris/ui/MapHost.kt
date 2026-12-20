@@ -80,7 +80,7 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                 val pt = map.projection.toScreenLocation(latLng)
                 when {
                     // Con il mirino attivo il tocco porta il punto al centro: si conferma col pulsante
-                    vm.pick.value != null -> c.moveTo(ll, durationMs = 350)
+                    vm.pick.value != null -> c.moveToFocus(ll, durationMs = 350)
                     vm.mode.value == Mode.PLAN -> {
                         val v = c.vertexNear(vm.planAnchors.value, pt)
                         if (v != null) vm.planSelect(v)

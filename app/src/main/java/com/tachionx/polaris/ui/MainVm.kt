@@ -69,6 +69,10 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     val tripCost = MutableStateFlow<TripCost?>(null)
     val pick = MutableStateFlow<PickTarget?>(null)
 
+    /** Altezze (px) della finestra e dei pannelli in basso, per centrare il mirino nella mappa visibile. */
+    val rootPx = MutableStateFlow(0)
+    val bottomPx = MutableStateFlow(0)
+
     // Mirino: punto al centro della mappa e suo indirizzo
     val centerLL = MutableStateFlow<LL?>(null)
     val centerName = MutableStateFlow<String?>(null)
@@ -366,11 +370,16 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         followUser.value = false
         overview.value = false
         val c = at ?: map?.screenCenter() ?: myLL
-        if (c != null) {
-            val z = map?.map?.cameraPosition?.zoom ?: 16.0
-            map?.moveTo(c, if (z < 15.0) 16.5 else null, bearing = 0.0, tilt = 0.0, durationMs = 400)
+        viewModelScope.launch {
+            // attende che il pannello di conferma sia misurato, poi porta il punto sotto il mirino
+            delay(120)
+            if (c != null) {
+                val z = map?.map?.cameraPosition?.zoom ?: 16.0
+                map?.moveToFocus(c, if (z < 15.0) 16.5 else null)
+            }
+            delay(450)
+            onCameraIdle()
         }
-        onCameraIdle()
     }
 
     fun cancelPick() {
@@ -609,7 +618,9 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun planSelect(i: Int?) {
         planSelected.value = i
-        if (i != null) planAnchors.value.getOrNull(i)?.let { map?.moveTo(it, durationMs = 350) }
+        if (i != null) planAnchors.value.getOrNull(i)?.let { a ->
+            viewModelScope.launch { delay(120); map?.moveToFocus(a, durationMs = 350) }
+        }
         refreshPlanMap()
     }
 

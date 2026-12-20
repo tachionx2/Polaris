@@ -7,6 +7,9 @@ adb wait-for-device
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p || true; done
 adb shell cmd location set-location-enabled true || true
+adb shell pm disable-user --user 0 com.google.android.inputmethod.latin || true
+adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+sleep 3
 adb logcat -c
 adb shell settings put global hide_error_dialogs 1 || true
 fix() { adb emu geo fix $2 $1 ${3:-240}; }
@@ -31,6 +34,7 @@ sleep 20
 shot 02_preview
 dump > $OUT/ui_preview.xml
 tapText "Avvia"; sleep 6
+dump > $OUT/ui_after_avvia.xml
 LAT=45.0705; LON=7.6870
 for i in $(seq 1 8); do LAT=$(echo "$LAT - 0.00035" | bc); LON=$(echo "$LON - 0.0004" | bc); fix $LAT $LON; sleep 1.5; done
 shot 03_nav_after_button
@@ -64,7 +68,10 @@ tapText "＋"; sleep 2
 adb shell input swipe 540 1300 800 1000 400; sleep 3
 tapText "＋"; sleep 6
 shot 08_plan_three_points
-adb shell input tap $CX $CY; sleep 3
+# il mirino sta a metà dell'area sopra il pannello: tocca lì per selezionare l'ultimo vertice
+TOPY=$(dump | tr '>' '\n' | grep -F 'text="Disegna percorso' | grep -o 'bounds="\[[0-9]*,[0-9]*\]' | grep -o ',[0-9]*' | tr -d ',')
+FY=$(( (TOPY - 50) / 2 )); echo "focusY=$FY"
+adb shell input tap $CX $FY; sleep 3
 shot 09_plan_vertex_selected
 adb shell input swipe 540 1300 540 1000 400; sleep 3
 tapText "Sposta qui"; sleep 6
