@@ -79,7 +79,7 @@ import com.tachionx.polaris.util.Geo
 import com.tachionx.polaris.util.Sun
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun MainScreen(vm: MainVm) {
     val p by vm.settings.state.collectAsState()
