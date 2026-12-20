@@ -69,7 +69,7 @@ object MapStyles {
     }
 
     private suspend fun tintedVector(dark: Boolean): String {
-        val name = if (dark) "rock_v2.json" else "sand_v2.json"
+        val name = if (dark) "rock_v3.json" else "sand_v3.json"
         val out = cacheDir?.let { File(it, name) }
         val raw = cacheDir?.let { File(it, if (dark) "dark_raw.json" else "light_raw.json") }
         val url = if (dark) DARK_URL else LIGHT_URL
@@ -105,19 +105,19 @@ object MapStyles {
             val keys = paint.keys().asSequence().toList()
             for (k in keys) {
                 if (!k.contains("color")) continue
-                paint.put(k, walk(paint.get(k), t, dark, isWater))
+                paint.put(k, walk(paint.get(k), t, dark, isWater, k == "text-color"))
             }
         }
         style.put("name", if (dark) "Polaris Roccia" else "Polaris Sabbia")
         return style
     }
 
-    private fun walk(v: Any, t: Tint, dark: Boolean, water: Boolean): Any = when (v) {
-        is String -> parseColor(v)?.let { recolor(it, t, dark, water) } ?: v
-        is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) a.put(walk(v.get(i), t, dark, water)) }
+    private fun walk(v: Any, t: Tint, dark: Boolean, water: Boolean, text: Boolean): Any = when (v) {
+        is String -> parseColor(v)?.let { recolor(it, t, dark, water, text) } ?: v
+        is JSONArray -> JSONArray().also { a -> for (i in 0 until v.length()) a.put(walk(v.get(i), t, dark, water, text)) }
         is JSONObject -> {
             val o = JSONObject()
-            v.keys().forEach { k -> o.put(k, walk(v.get(k), t, dark, water)) }
+            v.keys().forEach { k -> o.put(k, walk(v.get(k), t, dark, water, text)) }
             o
         }
         else -> v
@@ -176,7 +176,7 @@ object MapStyles {
         return Rgba(r1 + m, g1 + m, b1 + m, a)
     }
 
-    private fun recolor(c: Rgba, t: Tint, dark: Boolean, water: Boolean): String {
+    private fun recolor(c: Rgba, t: Tint, dark: Boolean, water: Boolean, text: Boolean): String {
         val (h, s, l) = rgbToHsl(c).let { Triple(it[0], it[1], it[2]) }
         var nh: Float
         var ns: Float
@@ -193,6 +193,8 @@ object MapStyles {
             else -> { nh = h; ns = s * t.accentSatMul }
         }
         if (!dark) nl = min(nl, t.lightCap) else nl = max(nl, t.darkFloor)
+        // Etichette ben leggibili alla guida: scure sul chiaro, chiare sullo scuro
+        if (text) nl = if (!dark) min(nl, 0.30f) else max(nl, 0.74f)
         val o = hslToRgb(nh, ns.coerceIn(0f, 1f), nl.coerceIn(0f, 1f), c.a)
         fun b(v: Float) = (v * 255).roundToInt().coerceIn(0, 255)
         return if (c.a >= 0.999f) String.format("#%02x%02x%02x", b(o.r), b(o.g), b(o.b))
