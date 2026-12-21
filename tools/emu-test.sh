@@ -160,6 +160,13 @@ shot 23_fitness_notification
 adb shell cmd statusbar collapse; sleep 2
 adb shell input keyevent 4; sleep 2
 
+# 3e) Voce: elenco voci/motori e scheda impostazioni
+deep "polaris://voices"; sleep 2
+deep "polaris://sheet?name=SETTINGS"; sleep 4
+for k in 1 2 3; do adb shell input swipe 540 1900 540 900 400; sleep 1; done
+shot 24_settings_voice
+adb shell input keyevent 4; sleep 2
+
 # 4) Avvio navigazione col pulsante (l'emulatore va spesso in crash grafico qui: ultimo passo)
 deep "polaris://navigate?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova"; sleep 18
 tapText "Avvia"; sleep 8
