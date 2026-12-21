@@ -250,7 +250,11 @@ class MainActivity : ComponentActivity() {
                 Core.settings.update { it.copy(theme = when (d) { "1" -> com.tachionx.polaris.data.ThemeMode.DARK; "0" -> com.tachionx.polaris.data.ThemeMode.LIGHT; else -> com.tachionx.polaris.data.ThemeMode.AUTO }) }
             }
             "sheet" -> runCatching { com.tachionx.polaris.ui.Sheet.valueOf(u.getQueryParameter("name") ?: "") }.getOrNull()?.let { s ->
-                if (s == com.tachionx.polaris.ui.Sheet.FUEL) vm.loadFuel() else vm.open(s)
+                when (s) {
+                    com.tachionx.polaris.ui.Sheet.FUEL -> vm.loadFuel()
+                    com.tachionx.polaris.ui.Sheet.SEARCH -> vm.openSearch(com.tachionx.polaris.ui.SearchFor.DEST)
+                    else -> vm.open(s)
+                }
             }
         }
     }

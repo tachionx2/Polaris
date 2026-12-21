@@ -234,6 +234,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val name = listOf(best.title, best.detail.substringBefore(",")).filter { it.isNotBlank() }.distinct().joinToString(", ")
+            // ricerca pulita per la prossima volta
+            query.value = ""; results.value = emptyList(); searchFor.value = SearchFor.DEST
             when {
                 target == SearchFor.ORIGIN && !nav.active -> { Core.voice.say(tr("Partenza: $name", "Start: $name")); sheet.value = Sheet.NONE; setOrigin(best) }
                 nav.active || target == SearchFor.STOP -> {
