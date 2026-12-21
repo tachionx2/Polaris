@@ -153,6 +153,11 @@ tapText "Settimana"; sleep 3
 shot 21_fitness_week
 adb shell input swipe 540 1900 540 700 400; sleep 2
 shot 22_fitness_more
+tapText "Monitoraggio continuo"; sleep 3
+deep "polaris://steps?v=10400"; sleep 4
+adb shell cmd statusbar expand-notifications; sleep 3
+shot 23_fitness_notification
+adb shell cmd statusbar collapse; sleep 2
 adb shell input keyevent 4; sleep 2
 
 # 4) Avvio navigazione col pulsante (l'emulatore va spesso in crash grafico qui: ultimo passo)

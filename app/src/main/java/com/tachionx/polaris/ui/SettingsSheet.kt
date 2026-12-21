@@ -96,7 +96,8 @@ fun SettingsSheet(vm: MainVm) {
         Row(Modifier.fillMaxWidth().clickable { vm.open(Sheet.FITNESS) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(tr("Passi, km, calorie, obiettivi", "Steps, km, calories, goals"), color = pal.text, fontSize = 15.sp)
-                Text(if (p.fitnessOn) tr("Attivo · contapassi letto ogni 30 min", "On · step counter read every 30 min") else tr("Spento (facoltativo)", "Off (optional)"),
+                Text(if (!p.fitnessOn) tr("Spento (facoltativo)", "Off (optional)") else if (p.fitnessLive) tr("Attivo · monitoraggio continuo in tempo reale", "On · continuous live monitoring")
+                    else tr("Attivo · tempo reale con l'app aperta", "On · live while the app is open"),
                     color = pal.textDim, fontSize = 12.sp)
             }
             Text(tr("Apri", "Open"), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)

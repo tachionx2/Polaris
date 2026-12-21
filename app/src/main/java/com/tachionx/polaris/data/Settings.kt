@@ -87,6 +87,8 @@ data class Prefs(
     val goalSteps: Int = 8000,
     val goalKm: Int = 0,
     val goalNotify: Boolean = true,
+    /** Monitoraggio continuo in tempo reale con notifica fissa (anche ad app chiusa). */
+    val fitnessLive: Boolean = false,
 )
 
 /** Preferenze persistenti, osservabili come StateFlow. */
@@ -154,6 +156,7 @@ class Settings(ctx: Context) {
             goalSteps = sp.getInt("goalSteps", d.goalSteps),
             goalKm = sp.getInt("goalKm", d.goalKm),
             goalNotify = sp.getBoolean("goalNotify", d.goalNotify),
+            fitnessLive = sp.getBoolean("fitnessLive", d.fitnessLive),
         )
     }
 
@@ -204,6 +207,7 @@ class Settings(ctx: Context) {
             .putInt("goalSteps", p.goalSteps)
             .putInt("goalKm", p.goalKm)
             .putBoolean("goalNotify", p.goalNotify)
+            .putBoolean("fitnessLive", p.fitnessLive)
             .apply()
     }
 

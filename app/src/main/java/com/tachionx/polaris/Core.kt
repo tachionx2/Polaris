@@ -100,9 +100,12 @@ object Core {
         appCtx = ctx.applicationContext
         if (settings.value.fitnessOn) com.tachionx.polaris.fitness.Steps.schedule(ctx, true)
         // contapassi in diretta solo mentre registro me stesso con il fitness attivo
+        // inizio registrazione: primo valore del contapassi in diretta
+        com.tachionx.polaris.fitness.Steps.onLive = { v -> recorder.self.value?.let { r -> if (r.stepBase == null) r.stepBase = v } }
         scope.launch {
             recorder.self.collect { r -> stepsLive(r != null && settings.value.fitnessOn) }
         }
+        if (settings.value.fitnessOn && settings.value.fitnessLive) com.tachionx.polaris.fitness.FitnessService.start(ctx)
         scope.launch(kotlinx.coroutines.Dispatchers.IO) { resumable.value = com.tachionx.polaris.nav.RouteStore.loadActive() }
         // salvataggio di sicurezza delle registrazioni in corso, ogni 20 s
         scope.launch {
@@ -132,29 +135,9 @@ object Core {
     val camerasAllowed: Boolean get() = country !in cameraBanned || settings.value.camerasEverywhere
 
     private var appCtx: Context? = null
-    private var stepListener: android.hardware.SensorEventListener? = null
-    private var lastStepSave = 0L
-    /** Valore attuale del contapassi hardware (mentre è in ascolto). */
-    val stepCounter = MutableStateFlow<Long?>(null)
-
     private fun stepsLive(on: Boolean) {
         val ctx = appCtx ?: return
-        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
-        stepListener?.let { sm.unregisterListener(it) }; stepListener = null
-        if (!on || !com.tachionx.polaris.fitness.Steps.permitted(ctx)) return
-        val s = sm.getDefaultSensor(android.hardware.Sensor.TYPE_STEP_COUNTER) ?: return
-        val l = object : android.hardware.SensorEventListener {
-            override fun onSensorChanged(e: android.hardware.SensorEvent) {
-                val v = e.values[0].toLong()
-                stepCounter.value = v
-                recorder.self.value?.let { r -> if (r.stepBase == null) r.stepBase = v }
-                val now = System.currentTimeMillis()
-                if (now - lastStepSave > 60_000) { lastStepSave = now; com.tachionx.polaris.fitness.Steps.onCounter(v, now) }
-            }
-            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) {}
-        }
-        stepListener = l
-        sm.registerListener(l, s, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
+        if (on) com.tachionx.polaris.fitness.Steps.acquire(ctx, "rec") else com.tachionx.polaris.fitness.Steps.release(ctx, "rec")
     }
 
     /** Navigazione interrotta (app chiusa): si può riprendere anche senza rete. */

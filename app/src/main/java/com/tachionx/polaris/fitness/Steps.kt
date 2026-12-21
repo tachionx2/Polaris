@@ -83,6 +83,7 @@ object Steps {
                 t = end
             }
             lastAt = now
+            pendingLive = 0
             prune(now)
             save()
         }
@@ -105,12 +106,73 @@ object Steps {
         }
     }
 
-    /** Passi (totali, di corsa) tra due istanti. */
+    /** Passi (totali, di corsa) tra due istanti, compresi quelli in diretta non ancora salvati. */
     fun between(from: Long, to: Long): LongArray = synchronized(lock) {
         val out = LongArray(2)
         val a = from / 3_600_000L; val b = (to - 1) / 3_600_000L
         for (k in a..b) hours[k]?.let { out[0] += it[0]; out[1] += it[1] }
+        val now = System.currentTimeMillis()
+        if (pendingLive > 0 && now in from until to) out[0] += pendingLive
         out
+    }
+
+    // ------------------------------------------------------------------ tempo reale
+
+    /** Passi contati dal sensore dopo l'ultimo salvataggio (mostrati subito, salvati al minuto). */
+    @Volatile private var pendingLive = 0L
+    private val _counter = MutableStateFlow<Long?>(null)
+    /** Ultimo valore del contapassi hardware (mentre qualcuno è in ascolto). */
+    val counter: StateFlow<Long?> = _counter
+    /** Chiamato a ogni nuovo valore in diretta (es. per fissare l'inizio di una registrazione). */
+    @Volatile var onLive: ((Long) -> Unit)? = null
+    private val users = HashSet<String>()
+    private var liveListener: SensorEventListener? = null
+    private var lastPersist = 0L
+
+    /**
+     * Ascolto continuo del contapassi (ogni passo, in tempo reale). Usato da: schermata Fitness aperta,
+     * registrazioni, monitoraggio continuo. Si spegne da solo quando nessuno lo usa.
+     */
+    fun acquire(ctx: Context, who: String) {
+        synchronized(users) {
+            users.add(who)
+            if (liveListener != null || !permitted(ctx)) return
+            val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+            val s = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return
+            val l = object : SensorEventListener {
+                override fun onSensorChanged(e: SensorEvent) = onLiveValue(ctx, e.values[0].toLong())
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+            }
+            liveListener = l
+            sm.registerListener(l, s, SensorManager.SENSOR_DELAY_UI)
+        }
+    }
+
+    fun release(ctx: Context, who: String) {
+        synchronized(users) {
+            users.remove(who)
+            if (users.isNotEmpty()) return
+            liveListener?.let { (ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(it) }
+            liveListener = null
+        }
+        // salva quanto contato fin qui
+        _counter.value?.let { onCounter(it) }
+        pendingLive = 0
+    }
+
+    private fun onLiveValue(ctx: Context, v: Long) {
+        _counter.value = v
+        runCatching { onLive?.invoke(v) }
+        val now = System.currentTimeMillis()
+        if (lastCounter < 0 || now - lastPersist > 60_000 || v < lastCounter) {
+            lastPersist = now
+            pendingLive = 0
+            onCounter(v, now)
+            checkGoals(ctx)
+        } else {
+            pendingLive = (v - lastCounter).coerceIn(0, 50_000)
+            _version.value++
+        }
     }
 
     /** Ore con almeno qualche passo tra due istanti (minuti attivi ≈ passi / 100). */
@@ -135,6 +197,18 @@ object Steps {
             day = prev
         }
         return n
+    }
+
+    /** Riepilogo di oggi per la notifica del monitoraggio continuo. */
+    fun todaySummary(): String {
+        val p = Core.settings.value
+        val now = System.currentTimeMillis()
+        val s = between(startOfDay(now), now)
+        val km = Fitness.kmFromSteps(p, s[0] - s[1], s[1])
+        val kcal = Fitness.kcalFromSteps(p, s[0] - s[1], s[1])
+        val pct = if (p.goalSteps > 0) " · " + (s[0] * 100 / p.goalSteps) + "%" else ""
+        return "👣 " + "%,d".format(s[0]).replace(',', '.') + tr(" passi · ", " steps · ") +
+            String.format(java.util.Locale.ITALY, "%.2f km", km) + " · ${kcal.toInt()} kcal" + pct
     }
 
     /** Dopo ogni lettura: notifica obiettivo raggiunto o nuovo record (una volta al giorno). */
@@ -218,7 +292,11 @@ class StepsReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val on = runCatching { Core.settings.value.fitnessOn }.getOrDefault(false)
         if (!on) { if (intent.action == Steps.ACTION) Steps.schedule(ctx, false); return }
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) { Steps.schedule(ctx, true); return }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            Steps.schedule(ctx, true)
+            if (Core.settings.value.fitnessLive) FitnessService.start(ctx)
+            return
+        }
         val res = goAsync()
         Steps.readOnce(ctx) { res.finish() }
     }

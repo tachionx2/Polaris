@@ -77,21 +77,25 @@ fun FitnessSheet(vm: MainVm) {
     fun enable() {
         vm.settings.update { it.copy(fitnessOn = true) }
         Steps.schedule(ctx, true)
+        if (vm.settings.value.fitnessLive) com.tachionx.polaris.fitness.FitnessService.start(ctx)
         Core.toast(tr("Fitness attivo", "Fitness on"))
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (Build.VERSION.SDK_INT < 29 || res[Manifest.permission.ACTIVITY_RECOGNITION] == true || Steps.permitted(ctx)) enable()
         else note = tr("Senza il permesso \"Attività fisica\" il telefono non fornisce i passi.", "Without the \"Physical activity\" permission the phone won't share steps.")
     }
-    // aggiornamento al minuto mentre la scheda è aperta
-    LaunchedEffect(p.fitnessOn) { while (p.fitnessOn) { Steps.readOnce(ctx); delay(60_000) } }
+    // in tempo reale mentre la scheda è aperta (ogni passo)
+    androidx.compose.runtime.DisposableEffect(p.fitnessOn) {
+        if (p.fitnessOn) { Steps.readOnce(ctx); Steps.acquire(ctx, "ui") }
+        onDispose { Steps.release(ctx, "ui") }
+    }
 
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
         Text("Fitness", color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         if (!p.fitnessOn) {
             Text(
-                tr("Facoltativo. Usa il contapassi a basso consumo integrato nel telefono, che conta anche ad app chiusa: Polaris lo legge ogni mezz'ora, senza servizi sempre attivi né notifiche fisse. Lo spegni quando vuoi.",
-                    "Optional. Uses the phone's low-power step counter, which counts even with the app closed: Polaris reads it every half hour, with no always-on service or persistent notification. Turn it off any time."),
+                tr("Facoltativo. Usa il contapassi dedicato del telefono (consumo minimo), che conta ogni passo anche ad app chiusa. Qui vedi passi, km e calorie in tempo reale; con il monitoraggio continuo anche in una notifica sempre aggiornata. Lo spegni quando vuoi.",
+                    "Optional. Uses the phone's dedicated step counter (minimal power), which counts every step even with the app closed. Here you see steps, km and calories live; with continuous monitoring also in an always-updated notification. Turn it off any time."),
                 color = pal.textDim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
             )
             if (!sensor) Text(tr("Questo telefono non ha un contapassi: restano disponibili calorie e statistiche delle sessioni registrate.",
@@ -182,11 +186,21 @@ fun FitnessSheet(vm: MainVm) {
 
             SectionTitle(tr("Profilo e obiettivi", "Profile & goals"))
             ProfileSummary(p) { editProfile = true }
+            Toggle(tr("Monitoraggio continuo in tempo reale", "Continuous live monitoring"),
+                if (p.fitnessLive) tr("Attivo: passi, km, calorie e obiettivo in una notifica sempre aggiornata, anche ad app chiusa. Spegnilo per risparmiare risorse.",
+                    "On: steps, km, calories and goal in an always-updated notification, even with the app closed. Turn off to save resources.")
+                else tr("Spento: tempo reale solo con l'app aperta; ad app chiusa lo storico si aggiorna ogni mezz'ora (consumo quasi nullo).",
+                    "Off: live only with the app open; with the app closed the history updates every half hour (almost no power)."),
+                p.fitnessLive) { v ->
+                vm.settings.update { it.copy(fitnessLive = v) }
+                if (v) com.tachionx.polaris.fitness.FitnessService.start(ctx) else com.tachionx.polaris.fitness.FitnessService.stop(ctx)
+            }
             Toggle(tr("Notifiche obiettivi e record", "Goal and record notifications"), null, p.goalNotify) { v -> vm.settings.update { it.copy(goalNotify = v) } }
             SecondaryBtn(tr("Disattiva fitness", "Turn off fitness"), Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 vm.settings.update { it.copy(fitnessOn = false) }
+                com.tachionx.polaris.fitness.FitnessService.stop(ctx)
                 Steps.schedule(ctx, false)
-                Core.toast(tr("Fitness spento: nessuna lettura in background", "Fitness off: no background reads"))
+                Core.toast(tr("Fitness spento: nessun monitoraggio in background", "Fitness off: no background monitoring"))
             }
             Text(tr("Lo storico resta sul telefono, non viene inviato a nessuno.", "History stays on the phone and is never sent anywhere."),
                 color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
