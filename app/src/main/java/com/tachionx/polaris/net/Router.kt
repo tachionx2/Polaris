@@ -100,6 +100,10 @@ object Router {
     suspend fun route(stops: List<LL>, p: Prefs, vehicle: Vehicle = p.vehicle, alternates: Boolean = true): List<Route> {
         require(stops.size >= 2)
         if (vehicle == Vehicle.BOAT) return listOf(directCourse(stops))
+        // senza rete e con una mappa offline che copre il percorso: calcolo subito sul telefono
+        if (!Http.online()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { com.tachionx.polaris.offline.OfflineRouter.route(stops, p, vehicle) }.getOrNull()
+        }?.let { return listOf(it) }
         val costing = costingFor(vehicle)
         val req = JSONObject()
         val locs = JSONArray()
@@ -128,6 +132,12 @@ object Router {
                 last = e
             }
         }
+        // senza rete (o server non raggiungibili): calcolo sul telefono con le mappe offline scaricate
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { com.tachionx.polaris.offline.OfflineRouter.route(stops, p, vehicle) }.getOrNull()
+        }?.let { return listOf(it) }
+        if (com.tachionx.polaris.offline.OfflineRouter.available(stops))
+            throw IOException(com.tachionx.polaris.data.tr("Senza rete: nessun collegamento stradale trovato nella mappa offline", "Offline: no road connection found in the offline map"))
         throw IOException("Percorso non disponibile: ${last?.message ?: "errore"}")
     }
 

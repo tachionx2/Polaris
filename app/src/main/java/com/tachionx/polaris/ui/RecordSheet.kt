@@ -137,8 +137,8 @@ fun RecordSheet(vm: MainVm) {
                 }
             }
             Toggle(tr("Giro automatico al traguardo", "Auto lap at the finish line"),
-                tr("Il punto di partenza diventa il traguardo: a ogni passaggio scatta un nuovo giro. Puoi sempre premere Giro a mano.",
-                    "The start point becomes the finish line: each pass starts a new lap. You can always tap Lap by hand."),
+                tr("Facoltativo, solo per circuiti e anelli: il punto di partenza diventa il traguardo. Per percorsi da A a B lascialo spento. Il pulsante Giro resta comunque a disposizione.",
+                    "Optional, for circuits and loops only: the start point becomes the finish line. Leave it off for A-to-B routes. The Lap button is always available anyway."),
                 gate) { gate = it }
             PrimaryBtn(
                 if (target) tr("Registra ", "Record ") + (friend?.name ?: tr("l'amico", "friend")) else tr("Avvia registrazione", "Start recording"),

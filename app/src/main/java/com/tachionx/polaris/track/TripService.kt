@@ -85,6 +85,7 @@ class TripService : Service() {
             .setSilent(true)
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
 

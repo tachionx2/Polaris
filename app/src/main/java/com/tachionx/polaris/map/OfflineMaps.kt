@@ -171,6 +171,7 @@ class OfflineMaps(ctx: Context) {
     fun deletePack(p: OfflinePack) {
         p.regions.forEach { delete(it) }
         com.tachionx.polaris.nav.RouteStore.deletePack(p.id)
+        com.tachionx.polaris.offline.OfflineData.delete(p.id)
     }
 
     fun delete(a: OfflineArea) {

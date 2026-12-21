@@ -61,6 +61,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Come Google Maps: durante navigazione, HUD e registrazione Polaris resta visibile e usabile sopra
+        // il blocco schermo (per uscire dall'app serve comunque sbloccare il telefono). Non legato a STARTED:
+        // deve valere proprio quando lo schermo si spegne e si riaccende.
+        lifecycleScope.launch {
+            combine(Core.nav.state, Core.recorder.self, Core.recorder.friend, vm.mode, Core.settings.state) { n, s, f, m, p ->
+                p.overLockScreen && (n.active || s != null || f != null || m == Mode.HUD)
+            }.collect { on -> showOverLock(on) }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.mode.collect { m ->
@@ -70,6 +78,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private var overLock = false
+    private fun showOverLock(on: Boolean) {
+        if (on == overLock) return
+        overLock = on
+        android.util.Log.i("POLAPP", "showWhenLocked=$on")
+        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(on) else legacyShowWhenLocked(on)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun legacyShowWhenLocked(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
     }
 
     private fun hasLocation() = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||

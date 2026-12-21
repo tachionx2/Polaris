@@ -34,6 +34,15 @@ object Http {
             .build()
     }
 
+    var connectivity: android.net.ConnectivityManager? = null
+
+    /** C'è una rete con accesso a internet? (in dubbio: sì) */
+    fun online(): Boolean = runCatching {
+        val cm = connectivity ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
+
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
     suspend fun get(url: String): String = withContext(Dispatchers.IO) {

@@ -65,6 +65,8 @@ data class Prefs(
     val seamarks: Boolean = false,
     val knots: Boolean = false,
     val keepScreenOn: Boolean = true,
+    /** Navigazione/registrazione visibili sopra il blocco schermo (come Google Maps). */
+    val overLockScreen: Boolean = true,
     val offTrackMeters: Int = 60,
     val english: Boolean = false,
     /** Avvisi autovelox completi anche dove la legge li limita (CH, DE, FR): scelta e responsabilità dell'utente. */
@@ -126,6 +128,7 @@ class Settings(ctx: Context) {
             seamarks = sp.getBoolean("seamarks", d.seamarks),
             knots = sp.getBoolean("knots", d.knots),
             keepScreenOn = sp.getBoolean("keepScreenOn", d.keepScreenOn),
+            overLockScreen = sp.getBoolean("overLockScreen", d.overLockScreen),
             offTrackMeters = sp.getInt("offTrackMeters", d.offTrackMeters),
             english = sp.getBoolean("english", d.english),
             camerasEverywhere = sp.getBoolean("camerasEverywhere", d.camerasEverywhere),
@@ -167,6 +170,7 @@ class Settings(ctx: Context) {
             .putBoolean("seamarks", p.seamarks)
             .putBoolean("knots", p.knots)
             .putBoolean("keepScreenOn", p.keepScreenOn)
+            .putBoolean("overLockScreen", p.overLockScreen)
             .putInt("offTrackMeters", p.offTrackMeters)
             .putBoolean("english", p.english)
             .putBoolean("camerasEverywhere", p.camerasEverywhere)

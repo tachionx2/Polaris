@@ -35,7 +35,14 @@ object Geocoder {
         parseCoordinates(q)?.let { return listOf(Place("Coordinate", it.toString(), it, "coord")) }
         val bias = near?.let { "&lat=${it.lat}&lon=${it.lon}&location_bias_scale=0.4" } ?: ""
         val url = "https://photon.komoot.io/api/?q=${Http.enc(q)}&limit=15$bias"
-        val json = JSONObject(Http.get(url))
+        // senza rete: ricerca nelle mappe offline scaricate
+        if (!Http.online()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.tachionx.polaris.offline.OfflineSearch.search(q, near) }
+            .let { if (it.isNotEmpty()) return it }
+        val json = try { JSONObject(Http.get(url)) } catch (e: Exception) {
+            val off = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.tachionx.polaris.offline.OfflineSearch.search(q, near) }
+            if (off.isNotEmpty() || com.tachionx.polaris.offline.OfflineData.readyPacks().isNotEmpty()) return off
+            throw e
+        }
         val feats = json.optJSONArray("features") ?: return emptyList()
         val out = ArrayList<Place>()
         for (i in 0 until feats.length()) {
@@ -61,7 +68,11 @@ object Geocoder {
         return LL(lat, lon)
     }
 
-    suspend fun reverse(ll: LL): WhereAmI {
+    suspend fun reverse(ll: LL): WhereAmI = try { reverseOnline(ll) } catch (e: Exception) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.tachionx.polaris.offline.OfflineSearch.reverse(ll) } ?: throw e
+    }
+
+    private suspend fun reverseOnline(ll: LL): WhereAmI {
         val url = String.format(
             Locale.US,
             "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=%.6f&lon=%.6f&zoom=17&addressdetails=1&accept-language=it",

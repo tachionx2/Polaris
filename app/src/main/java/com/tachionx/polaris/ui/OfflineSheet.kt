@@ -158,8 +158,8 @@ fun OfflineSheet(vm: MainVm) {
         SectionTitle(tr("Le tue mappe offline", "Your offline maps") + if (packs.isNotEmpty()) " (${packs.size})" else "")
         if (packs.isEmpty()) Text(tr("Nessuna mappa scaricata.", "No maps downloaded yet."), color = pal.textDim, fontSize = 13.sp)
         packs.forEach { p -> PackRow(vm, p) { confirmDel = p } }
-        Text(tr("Funzionano senza rete: mappa, GPS, registrazione e navigazione sui percorsi salvati. Ricerca indirizzi e nuovi percorsi richiedono internet. Satellite e topografica non sono inclusi.",
-            "Work offline: map, GPS, recording and navigation on saved routes. Address search and new routes need internet. Satellite and topo layers are not included."),
+        Text(tr("Senza rete funzionano: mappa, ricerca di luoghi e indirizzi, calcolo e ricalcolo dei percorsi, navigazione, registrazione. Satellite e topografica: restano disponibili le zone già viste (i fornitori non consentono lo scaricamento in blocco).",
+            "Offline you get: map, place and address search, routing and rerouting, navigation, recording. Satellite and topo: areas you've already viewed stay available (providers don't allow bulk download)."),
             color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
     }
 
@@ -202,6 +202,22 @@ private fun PackRow(vm: MainVm, p: OfflinePack, onDelete: () -> Unit) {
             }
         }
         if (!p.complete) LinearProgressIndicator(progress = { p.progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        // percorsi e ricerca senza rete (strade e luoghi OSM)
+        val ds by com.tachionx.polaris.offline.OfflineData.status.collectAsState()
+        ds[p.id]?.let { d ->
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "🧭 " + when {
+                        d.done -> tr("Percorsi e ricerca offline pronti · ", "Offline routing & search ready · ") + d.level
+                        d.error != null -> tr("Percorsi offline: ", "Offline routing: ") + d.error
+                        else -> tr("Strade e luoghi per l'uso offline… ", "Roads & places for offline use… ") + "${(d.progress * 100).toInt()}%"
+                    },
+                    color = if (d.error != null && !d.done) pal.danger else pal.textDim, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 2,
+                )
+                if (d.error != null && !d.done && !d.running) Text(tr("Riprova", "Retry"), color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { com.tachionx.polaris.offline.OfflineData.retry(p.id) }.padding(start = 8.dp))
+            }
+        }
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(tr("Mostra", "Show"), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { vm.showPack(p) })
             if (p.kind == "route") Text(tr("Naviga", "Navigate"), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { vm.navigatePack(p) })

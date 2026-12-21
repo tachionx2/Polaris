@@ -424,11 +424,27 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             val c = m.center()
             extra.put("lat", c.lat).put("lon", c.lon).put("r", radiusM)
             val poly = listOf(com.tachionx.polaris.map.OfflineShapes.circle(c, radiusM))
+            // strade e luoghi per percorsi e ricerca senza rete
+            val bb = com.tachionx.polaris.offline.OfflineData.bboxOf(poly[0])
+            val km2 = Math.PI * (radiusM / 1000) * (radiusM / 1000)
+            val step = com.tachionx.polaris.offline.OfflineData.stepFor(km2, null)
+            com.tachionx.polaris.offline.OfflineData.download(pack, poly,
+                com.tachionx.polaris.offline.OfflineData.cellsFor(bb[0], bb[1], bb[2], bb[3], step) { cl ->
+                    // solo le celle che toccano il cerchio
+                    val nLat = c.lat.coerceIn(cl[0], cl[2]); val nLon = c.lon.coerceIn(cl[1], cl[3])
+                    Geo.dist(c, LL(nLat, nLon)) <= radiusM
+                }, km2, null)
             offline.downloadShape("$name · " + tr("giorno", "day"), poly, com.tachionx.polaris.map.MapStyles.LIGHT_URL, 5.0, maxZ.toDouble(), density, extra)
             offline.downloadShape("$name · " + tr("notte", "night"), poly, com.tachionx.polaris.map.MapStyles.DARK_URL, 5.0, maxZ.toDouble(), density, extra)
         } else {
             val b = m.visibleBounds()
             extra.put("s", b.latitudeSouth).put("w", b.longitudeWest).put("n", b.latitudeNorth).put("e", b.longitudeEast)
+            val km2 = com.tachionx.polaris.offline.OfflineData.areaKm2(b.latitudeSouth, b.longitudeWest, b.latitudeNorth, b.longitudeEast)
+            val rect = listOf(LL(b.latitudeSouth, b.longitudeWest), LL(b.latitudeSouth, b.longitudeEast), LL(b.latitudeNorth, b.longitudeEast),
+                LL(b.latitudeNorth, b.longitudeWest), LL(b.latitudeSouth, b.longitudeWest))
+            com.tachionx.polaris.offline.OfflineData.download(pack, listOf(rect),
+                com.tachionx.polaris.offline.OfflineData.cellsFor(b.latitudeSouth, b.longitudeWest, b.latitudeNorth, b.longitudeEast,
+                    com.tachionx.polaris.offline.OfflineData.stepFor(km2, null)), km2, null)
             offline.download("$name · " + tr("giorno", "day"), b, com.tachionx.polaris.map.MapStyles.LIGHT_URL, 5.0, maxZ.toDouble(), density, extra)
             offline.download("$name · " + tr("notte", "night"), b, com.tachionx.polaris.map.MapStyles.DARK_URL, 5.0, maxZ.toDouble(), density, extra)
         }
@@ -444,6 +460,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         src.trackId?.let { extra.put("track", it) }
         src.saved?.let { sv -> viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { com.tachionx.polaris.nav.RouteStore.savePack(pack, sv.copy(name = src.title)) } }
         val hi = com.tachionx.polaris.map.OfflineShapes.corridor(src.line, bufM)
+        // strade lungo la fascia (per ricalcolare il percorso senza rete) e luoghi per la ricerca
+        com.tachionx.polaris.offline.OfflineData.download(pack, hi, hi.map { com.tachionx.polaris.offline.OfflineData.bboxOf(it) }, 0.0, km)
         val lo = com.tachionx.polaris.map.OfflineShapes.corridor(src.line, maxOf(25_000.0, bufM * 3))
         for ((url, tag) in listOf(com.tachionx.polaris.map.MapStyles.LIGHT_URL to tr("giorno", "day"), com.tachionx.polaris.map.MapStyles.DARK_URL to tr("notte", "night"))) {
             offline.downloadShape("${src.title} · $tag", lo, url, 5.0, 10.0, density, extra)

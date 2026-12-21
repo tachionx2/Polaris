@@ -97,6 +97,10 @@ fun SettingsSheet(vm: MainVm) {
         SectionTitle(tr("Aspetto", "Appearance"))
         Choice(ThemeMode.entries, p.theme, { it.label }, { when (it) { ThemeMode.AUTO -> "🌗"; ThemeMode.LIGHT -> "🏜️"; ThemeMode.DARK -> "🪨" } }) { t -> up { it.copy(theme = t) } }
         Toggle(tr("Schermo sempre acceso in guida", "Keep screen on while driving"), value = p.keepScreenOn) { v -> up { it.copy(keepScreenOn = v) } }
+        Toggle(tr("Sopra il blocco schermo", "Over the lock screen"),
+            tr("Navigazione e registrazione restano visibili e usabili anche a telefono bloccato; per uscire dall'app serve sbloccare.",
+                "Navigation and recording stay visible and usable while locked; unlock to leave the app."),
+            p.overLockScreen) { v -> up { it.copy(overLockScreen = v) } }
 
         SectionTitle(tr("Veicolo", "Vehicle"))
         Choice(Vehicle.entries, p.vehicle, { it.label }, { it.emoji }) { v -> up { it.copy(vehicle = v) } }
