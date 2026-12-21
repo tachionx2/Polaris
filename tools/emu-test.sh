@@ -53,6 +53,15 @@ shot 04_origin_search
 tapText "La mia posizione"; sleep 15
 shot 05_preview_origin
 dump > $OUT/ui_preview_origin.xml
+deep "polaris://sheet?name=OFFLINE"; sleep 5
+shot 05b_offline_route
+tapText "± 2 km"; sleep 2
+tapText "Scarica"; sleep 20
+shot 05c_offline_downloading
+tapText "Area"; sleep 2
+tapText "Cerchio"; sleep 3
+shot 05d_offline_circle
+adb shell input keyevent 4; sleep 2
 deep "polaris://zoom?z=10"; sleep 6
 shot 06_zoom10
 deep "polaris://zoom?z=13"; sleep 6
