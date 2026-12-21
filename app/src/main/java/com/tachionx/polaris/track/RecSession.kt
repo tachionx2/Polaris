@@ -72,7 +72,8 @@ class RecSession(
                 val implied = d / dt * 3.6
                 if (implied > activity.maxKmh * 1.3 && d > (accuracy ?: 10f) * 2 && rejects < 5) { rejects++; return }
                 rejects = 0
-                val kmh = (p.speed?.toDouble()?.times(3.6)) ?: implied
+                val dop = p.speed?.toDouble()?.times(3.6)
+                val kmh = if (dop != null && Analysis.plausible(dop, implied)) dop else implied
                 val acc = (accuracy ?: 8f).toDouble()
                 // fermi: niente punti ammassati dal rumore GPS (solo un punto ogni 3 intervalli)
                 if (kmh < activity.movingKmh && d < maxOf(activity.stepM, acc * 0.6) && dt * 1000 < activity.gapMs * 3) return
@@ -91,7 +92,9 @@ class RecSession(
             }
             val dt = if (last != null && !wasNew) (time - (last.time ?: time)) / 1000.0 else 0.0
             val add = if (wasNew) 0.0 else d
-            val kmh = p.speed?.toDouble()?.times(3.6) ?: if (dt > 0) add / dt * 3.6 else 0.0
+            val implied = if (dt > 0) add / dt * 3.6 else 0.0
+            val dop = p.speed?.toDouble()?.times(3.6)
+            val kmh = if (dop != null && (dt <= 0 || Analysis.plausible(dop, implied))) dop else implied
             val laps = checkGate(pt, s.laps)
             _live.value = s.copy(
                 points = buf.size,

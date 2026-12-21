@@ -324,7 +324,7 @@ fun MainScreen(vm: MainVm) {
                                 Text(parts.joinToString(" · "), color = pal.textDim, fontSize = 12.sp, maxLines = 2)
                             }
                         }
-                        if (fr != null && friendRec == null) Text("⏺", color = FriendColor, fontSize = 18.sp,
+                        if (fr != null && friendRec == null) Text("REC", color = FriendColor, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.openRecord(friend = true) }.padding(8.dp))
                         if (fr != null) Text(tr("Vai", "Go"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.navigateToFriend() }.padding(8.dp))

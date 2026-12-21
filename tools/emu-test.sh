@@ -11,7 +11,7 @@ for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS; do adb 
 adb shell cmd location set-location-enabled true || true
 adb logcat -c
 adb shell settings put global hide_error_dialogs 1 || true
-fix() { adb emu geo fix $2 $1 ${3:-240}; }
+fix() { adb emu geo fix $2 $1 ${3:-240} < /dev/null; }
 dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml; }
 dismissAnr() {
   for k in 1 2 3; do
@@ -30,7 +30,7 @@ tapText() {
   set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); adb shell log -t POLTEST "TAP $1 ok"
 }
 shot() { dismissAnr; adb shell log -t POLTEST "SHOT $1"; sleep 1; adb exec-out screencap -p > $OUT/$1.png; }
-deep() { adb shell am start -a android.intent.action.VIEW -d "$1" $PKG; }
+deep() { adb shell am start -a android.intent.action.VIEW -d "$1" $PKG < /dev/null; }
 CX=540
 
 fix 45.0703 7.6869
@@ -93,11 +93,11 @@ for lap in range(2):
 print("%.6f %.6f 240" % (clat, clon - R/78700))
 PY
 n=0
-while read la lo el; do
+while read -u 3 la lo el; do
   fix $la $lo $el; sleep 2; n=$((n+1))
   [ $n -eq 20 ] && deep "polaris://lap"
   [ $n -eq 30 ] && shot 12_recording_map
-done < /tmp/circuit.txt
+done 3< /tmp/circuit.txt
 sleep 4
 deep "polaris://recsheet"; sleep 3
 shot 13_record_live

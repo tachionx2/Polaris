@@ -49,11 +49,8 @@ class Analysis(val track: Track) {
             val dt = (t(b) - t(a)) / 1000.0
             val derived = if (dt >= 0.8) (cum[b] - cum[a]) / dt * 3.6 else 0.0
             val dop = pts[i].speed?.toDouble()?.times(3.6)
-            raw[i] = when {
-                dop == null -> derived
-                dt >= 0.8 && dop > derived * 3 + 10 -> derived // Doppler impazzito
-                else -> dop
-            }.coerceIn(0.0, activity.maxKmh * 1.15)
+            raw[i] = (if (dop != null && (dt < 0.8 || Analysis.plausible(dop, derived))) dop else derived)
+                .coerceIn(0.0, activity.maxKmh * 1.15)
         }
         // mediana a 5 per eliminare i picchi isolati
         val out = DoubleArray(n)
@@ -280,6 +277,9 @@ class Analysis(val track: Track) {
         }
 
         fun statsOf(t: Track): TrackStats = of(t).stats
+
+        /** Velocità Doppler del GPS credibile rispetto a quella calcolata dagli spostamenti? (alcuni GPS danno 0 in movimento) */
+        fun plausible(doppler: Double, derived: Double): Boolean = doppler <= derived * 3 + 10 && doppler >= derived * 0.4 - 4
 
         fun fmtLap(s: Double): String {
             val tenths = Math.round(s * 10)
