@@ -106,6 +106,7 @@ fun SearchSheet(vm: MainVm) {
     val target by vm.searchFor.collectAsState()
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    val dictate = rememberVoiceInput(tr("Di' l'indirizzo o il luogo", "Say the address or place")) { alts -> vm.voiceSearch(alts, target, auto = false) }
     Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
         when (target) {
             SearchFor.ORIGIN -> Text(tr("Da dove parti?", "Where do you start from?"), color = pal.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
@@ -137,7 +138,13 @@ fun SearchSheet(vm: MainVm) {
                 SearchFor.DEST -> tr("Indirizzo, luogo, attività, coordinate…", "Address, place, business, coordinates…")
             }) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
-            trailingIcon = { if (q.isNotEmpty()) Icon(Icons.Filled.Close, null, Modifier.clickable { vm.onQuery("") }) else if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) },
+            trailingIcon = {
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    if (q.isNotEmpty()) Icon(Icons.Filled.Close, null, Modifier.clickable { vm.onQuery("") }.padding(horizontal = 6.dp))
+                    MicIcon(pal.accent, modifier = Modifier.padding(end = 6.dp)) { dictate() }
+                }
+            },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { res.firstOrNull()?.let { vm.onSearchResult(it) } }),
             shape = RoundedCornerShape(18.dp),
@@ -268,9 +275,11 @@ fun AddStopSheet(vm: MainVm) {
                 Overpass.categories.firstOrNull { it.id == id }?.let { c -> Pill(c.label, emoji = c.emoji) { vm.searchCategory(c) } }
             }
         }
+        val dictate = rememberVoiceInput(tr("Di' la tappa", "Say the stop")) { alts -> vm.voiceSearch(alts, SearchFor.STOP, auto = false) }
         OutlinedTextField(
             value = q, onValueChange = vm::onQuery, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            placeholder = { Text(tr("…oppure cerca un indirizzo", "…or search an address")) }, shape = RoundedCornerShape(18.dp),
+            placeholder = { Text(tr("…oppure cerca o detta un indirizzo", "…or search or dictate an address")) }, shape = RoundedCornerShape(18.dp),
+            trailingIcon = { MicIcon(pal.accent, modifier = Modifier.padding(end = 6.dp)) { dictate() } },
         )
         LazyColumn(Modifier.heightIn(max = 300.dp)) { items(res) { p -> PlaceRow(p, vm.myLL) { vm.addDestination(p); vm.onQuery("") } } }
     }

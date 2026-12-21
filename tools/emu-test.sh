@@ -160,6 +160,13 @@ shot 23_fitness_notification
 adb shell cmd statusbar collapse; sleep 2
 adb shell input keyevent 4; sleep 2
 
+# 3e-bis) Dettatura: "portami a…" e "aggiungi tappa…"
+deep "polaris://dictate?q=portami%20a%20piazza%20castello%20torino"; sleep 14
+shot 25_dictate_dest
+deep "polaris://dictate?q=aggiungi%20tappa%20via%20po%2010%20torino"; sleep 14
+shot 26_dictate_stop
+deep "polaris://end"; sleep 2
+
 # 3e) Voce: elenco voci/motori e scheda impostazioni
 deep "polaris://voices"; sleep 2
 deep "polaris://sheet?name=SETTINGS"; sleep 4

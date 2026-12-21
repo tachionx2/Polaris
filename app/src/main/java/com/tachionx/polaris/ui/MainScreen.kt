@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
@@ -106,6 +107,9 @@ fun MainScreen(vm: MainVm) {
     val recording = selfRec != null || friendRec != null
     val shownTrack by vm.shownTrack.collectAsState()
     val resumable by Core.resumable.collectAsState()
+    // dettatura: dalla mappa "portami a…" (anche "aggiungi tappa…"), in navigazione aggiunge una tappa
+    val dictateMain = rememberVoiceInput(tr("Dove vuoi andare?", "Where to?")) { alts -> vm.voiceSearch(alts, SearchFor.DEST, auto = true) }
+    val dictateNav = rememberVoiceInput(tr("Di' la tappa da aggiungere", "Say the stop to add")) { alts -> vm.voiceSearch(alts, SearchFor.STOP, auto = true) }
     val notice by Core.notice.collectAsState()
     val crash by Core.crash.collectAsState()
     val fatigue by Core.fatigue.collectAsState()
@@ -245,6 +249,8 @@ fun MainScreen(vm: MainVm) {
                             Icon(Icons.Filled.Search, null, tint = pal.textDim)
                             Spacer(Modifier.width(10.dp))
                             Text(tr("Dove vuoi andare?", "Where to?"), color = pal.textDim, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            MicIcon(pal.accent, size = 26.dp) { dictateMain() }
+                            Spacer(Modifier.width(6.dp))
                             Text(p.vehicle.emoji, fontSize = 18.sp, modifier = Modifier.clickable {
                                 val vs = Vehicle.entries
                                 val nv = vs[(p.vehicle.ordinal + 1) % vs.size]
@@ -398,6 +404,7 @@ fun MainScreen(vm: MainVm) {
                     }
                     RoundBtn(Icons.Filled.Layers, tr("Mappa", "Map")) { vm.open(Sheet.LAYERS) }
                     RoundBtn(Icons.Filled.Info, tr("Dove sono", "Where am I"), onLong = { vm.open(Sheet.DASH) }) { Core.speakWhereAmI(); vm.open(Sheet.DASH) }
+                    if (mode == Mode.NAV) RoundBtn(Icons.Filled.Mic, tr("Aggiungi tappa a voce", "Add stop by voice")) { dictateNav() }
                     if (mode == Mode.NAV) RoundBtn(if (p.voice) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, tr("Voce", "Voice")) {
                         vm.settings.update { it.copy(voice = !it.voice) }
                     }

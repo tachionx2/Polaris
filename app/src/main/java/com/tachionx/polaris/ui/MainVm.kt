@@ -160,6 +160,78 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ------------------------------ DETTATURA ------------------------------
+
+    private val cmdDest = listOf("portami a ", "portami al ", "portami alla ", "portami in ", "vai a ", "vai al ", "vai alla ", "vai in ", "naviga verso ", "navigazione verso ",
+        "naviga a ", "andiamo a ", "andiamo al ", "andiamo in ", "voglio andare a ", "voglio andare in ", "destinazione ",
+        "take me to ", "navigate to ", "go to ", "drive to ", "directions to ", "destination ")
+    private val cmdStop = listOf("aggiungi una tappa a ", "aggiungi una tappa ", "aggiungi tappa a ", "aggiungi tappa ", "aggiungi la tappa ", "fai una tappa a ", "tappa a ", "tappa ",
+        "fermati a ", "fermati al ", "passa da ", "passa per ", "add a stop at ", "add a stop ", "add stop at ", "add stop ", "stop at ", "stop by ", "via ")
+    private val cmdOrigin = listOf("parti da ", "partenza da ", "partenza ", "start from ", "starting from ")
+
+    /** Riconosce un comando ("portami a…", "aggiungi tappa…", "parti da…") e restituisce destinazione d'uso + indirizzo pulito. */
+    private fun parseVoice(raw: String, default: SearchFor): Pair<SearchFor, String> {
+        var t = raw.trim().replace(Regex("\\s+"), " ")
+        val low = t.lowercase()
+        var target = default
+        fun strip(list: List<String>, f: SearchFor): Boolean {
+            val k = list.firstOrNull { low.startsWith(it) } ?: return false
+            // "via Roma" è un indirizzo, non il comando inglese "via": il comando vale solo in inglese
+            if (k == "via " && !com.tachionx.polaris.data.Lang.english) return false
+            t = t.substring(k.length); target = f; return true
+        }
+        strip(cmdStop, SearchFor.STOP) || strip(cmdDest, SearchFor.DEST) || strip(cmdOrigin, SearchFor.ORIGIN)
+        // "numero 5", "civico 5" → "5"; spazi e punteggiatura finale
+        t = t.replace(Regex("(?i)\\b(numero|civico|n\\.|number)\\s+(\\d)"), "$2").trim().trimEnd('.', ',', '!', '?')
+        return target to t
+    }
+
+    /**
+     * Indirizzo dettato. [auto] = dal microfono della mappa o della navigazione: sceglie da solo il risultato migliore,
+     * avvia il percorso o aggiunge la tappa e lo conferma a voce. Altrimenti riempie la ricerca con i risultati.
+     */
+    fun voiceSearch(alts: List<String>, default: SearchFor, auto: Boolean) {
+        val nav = Core.nav.state.value
+        val first = parseVoice(alts.first(), default)
+        val target = first.first
+        val candidates = (listOf(first.second) + alts.drop(1).map { parseVoice(it, default).second }).filter { it.length >= 2 }.distinct().take(4)
+        android.util.Log.i("POLAPP", "voice target=$target candidates=$candidates")
+        if (candidates.isEmpty()) return
+        searchFor.value = target
+        query.value = candidates.first()
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            searching.value = true
+            val near = myLL ?: map?.center()
+            var found: List<Place> = emptyList()
+            var used = candidates.first()
+            for (c in candidates) {
+                val r = runCatching { Geocoder.search(c, near) }.getOrDefault(emptyList())
+                if (r.isNotEmpty()) { found = r; used = c; break }
+            }
+            searching.value = false
+            query.value = used
+            results.value = found
+            if (!auto) { if (sheet.value != Sheet.SEARCH && sheet.value != Sheet.ADD_STOP) sheet.value = Sheet.SEARCH; return@launch }
+            val best = found.firstOrNull()
+            if (best == null) {
+                Core.voice.say(tr("Non ho trovato $used", "I couldn't find $used"), urgent = true)
+                sheet.value = Sheet.SEARCH
+                return@launch
+            }
+            val name = listOf(best.title, best.detail.substringBefore(",")).filter { it.isNotBlank() }.distinct().joinToString(", ")
+            when {
+                target == SearchFor.ORIGIN && !nav.active -> { Core.voice.say(tr("Partenza: $name", "Start: $name")); sheet.value = Sheet.NONE; setOrigin(best) }
+                nav.active || target == SearchFor.STOP -> {
+                    Core.voice.say(tr("Aggiungo la tappa: $name", "Adding stop: $name"), urgent = true)
+                    sheet.value = Sheet.NONE
+                    if (nav.active && target == SearchFor.DEST) navigateTo(best) else addDestination(best)
+                }
+                else -> { Core.voice.say(tr("Calcolo il percorso per $name", "Routing to $name"), urgent = true); sheet.value = Sheet.NONE; navigateTo(best) }
+            }
+        }
+    }
+
     fun showPlace(p: Place) {
         selected.value = p
         map?.setMarker(p.ll)

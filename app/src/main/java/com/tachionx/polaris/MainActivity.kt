@@ -216,6 +216,8 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.i("POLAPP", "reverse -> " + w.map { it.road + ", " + it.municipality }.getOrElse { "ERR " + it.message })
             }
             "fitness" -> vm.open(com.tachionx.polaris.ui.Sheet.FITNESS)
+            // test della dettatura (testo come se riconosciuto dal microfono)
+            "dictate" -> u.getQueryParameter("q")?.let { vm.voiceSearch(listOf(it), com.tachionx.polaris.ui.SearchFor.DEST, auto = u.getQueryParameter("auto") != "0") }
             "voices" -> android.util.Log.i("POLAPP", "voices=" + Core.voice.voices().joinToString { it.second } + " engines=" + Core.voice.engines().joinToString { it.second })
             // test: lettura simulata del contapassi (gli emulatori non hanno il sensore)
             "steps" -> u.getQueryParameter("v")?.toLongOrNull()?.let { com.tachionx.polaris.fitness.Steps.onCounter(it); com.tachionx.polaris.fitness.Steps.checkGoals(this) }
