@@ -44,9 +44,9 @@ jobs:
           cat shots/live_check.txt
           if [ -n "$LINK" ]; then
             FRAG="${LINK#*#}"
-            (python3 -m http.server 8765 --directory web/live >/dev/null 2>&1 &) ; sleep 2
-            google-chrome --headless=new --no-sandbox --disable-gpu --window-size=430,900 --virtual-time-budget=25000 \
-              --screenshot=shots/11_viewer.png "http://localhost:8765/index.html#$FRAG" || true
+            pip install --quiet playwright && python3 -m playwright install chromium >/dev/null 2>&1
+            python3 tools/viewer_check.py "https://tachionx2.github.io/Polaris-Live/#$FRAG" shots/11_viewer.png > shots/viewer_check.txt 2>&1 || true
+            cat shots/viewer_check.txt
           fi
       - name: Pubblica screenshot sul ramo test-shots
         if: always()

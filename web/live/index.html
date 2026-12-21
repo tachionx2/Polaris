@@ -27,11 +27,17 @@
   .brand { position:fixed; top:calc(10px + env(safe-area-inset-top)); left:12px; z-index:1000; background:var(--card); border:1px solid var(--line);
            border-radius:14px; padding:6px 12px; font-weight:700; font-size:13px; letter-spacing:.3px; }
   .leaflet-control-attribution { font-size:10px; }
+  .get { position:fixed; top:calc(10px + env(safe-area-inset-top)); right:12px; left:120px; max-width:420px; margin-left:auto; z-index:1000;
+         background:var(--card); border:1px solid var(--line); border-radius:14px; padding:8px 12px; display:none; align-items:center; gap:10px;
+         box-shadow:0 4px 16px rgba(0,0,0,.18); font-size:13px; }
+  .get a { margin-left:auto; background:var(--accent); color:var(--card); text-decoration:none; font-weight:700; padding:7px 12px; border-radius:10px; white-space:nowrap; }
+  .get .x { cursor:pointer; color:var(--dim); padding:0 2px 0 4px; }
 </style>
 </head>
 <body>
 <div id="map"></div>
 <div class="brand">▲ Polaris</div>
+<div class="get" id="get"><span id="gettxt"></span><a id="getlink" href="https://github.com/tachionx2/Polaris-Live/releases/latest/download/Polaris.apk"></a><span class="x" id="getx">✕</span></div>
 <div class="card" id="card">
   <div class="row"><div class="dot"></div><div style="flex:1"><h1 id="name">…</h1><div class="sub" id="status"></div></div></div>
   <div class="eta" id="eta"></div>
@@ -52,15 +58,26 @@
     go:'Raggiungilo', app:'Apri in Polaris', wait:'In attesa della posizione…', conn:'Connessione…', live:'In diretta',
     ago:m=>`aggiornato ${m} min fa`, now:'aggiornato ora', lost:'Segnale assente da', ended:'Condivisione terminata',
     arrive:'Arrivo', inmin:m=>`tra ${m} min`, to:'verso', left:'mancano', speed:'velocità', bad:'Link non valido o incompleto.',
-    stopped:'fermo', mins:'min'
+    stopped:'fermo', mins:'min',
+    getA:'Segui gli amici direttamente nell\'app, gratis', getBtn:'Scarica Polaris', getI:'Polaris arriva presto anche su iPhone'
   } : {
     go:'Get directions', app:'Open in Polaris', wait:'Waiting for location…', conn:'Connecting…', live:'Live',
     ago:m=>`updated ${m} min ago`, now:'updated now', lost:'No signal for', ended:'Sharing ended',
     arrive:'Arrival', inmin:m=>`in ${m} min`, to:'to', left:'left', speed:'speed', bad:'Invalid or incomplete link.',
-    stopped:'stopped', mins:'min'
+    stopped:'stopped', mins:'min',
+    getA:'Follow friends right in the app, free', getBtn:'Get Polaris', getI:'Polaris for iPhone is coming soon'
   };
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
   const $ = id => document.getElementById(id);
+  // Invito a installare l'app (Android: download diretto dell'APK)
+  (() => {
+    const ua = navigator.userAgent || '', android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
+    if (localStorage && (() => { try { return localStorage.getItem('pl_get_x') } catch(e) { return null } })()) return;
+    $('gettxt').textContent = ios ? T.getI : T.getA;
+    if (ios) $('getlink').style.display = 'none'; else $('getlink').textContent = T.getBtn;
+    $('get').style.display = 'flex';
+    $('getx').onclick = () => { $('get').style.display = 'none'; try { localStorage.setItem('pl_get_x', '1') } catch(e) {} };
+  })();
   const hash = decodeURIComponent(location.hash.slice(1));
   const topic = hash.split('.')[0] || '', keyB64 = hash.split('.')[1] || '';
   $('app').href = 'polaris://live?s=' + hash;

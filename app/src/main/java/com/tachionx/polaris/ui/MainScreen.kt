@@ -198,7 +198,7 @@ fun MainScreen(vm: MainVm) {
         else if (fr != null && !friendCentered && fr.ll.lat != 0.0) {
             friendCentered = true
             val me = fix?.ll
-            if (me != null) vm.map?.fit(listOf(me, fr.ll), padPx = 180, bottomPx = 300) else vm.map?.moveTo(fr.ll, 15.0)
+            if (me != null && Geo.dist(me, fr.ll) > 150) vm.map?.fit(listOf(me, fr.ll), padPx = 180, bottomPx = 300) else vm.map?.moveTo(fr.ll, 15.5)
         }
     }
     LaunchedEffect(nav.arrived) { if (nav.arrived) { delay(8000); if (Core.nav.state.value.arrived) vm.endNav() } }
@@ -275,8 +275,8 @@ fun MainScreen(vm: MainVm) {
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("📡", fontSize = 16.sp)
                         Spacer(Modifier.width(8.dp))
-                        Text(tr("Posizione condivisa in tempo reale", "Sharing live location") +
-                            (ls.until?.let { " · " + tr("fino alle ", "until ") + Geo.formatClock(it) } ?: if (ls.untilArrival) tr(" · fino all'arrivo", " · until arrival") else ""),
+                        Text(tr("Posizione live", "Live location") +
+                            (ls.until?.let { " · " + tr("fino alle ", "until ") + Geo.formatClock(it) } ?: if (ls.untilArrival) tr(" · fino all'arrivo", " · until arrival") else tr(" · attiva", " · on")),
                             color = pal.text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
                         Icon(Icons.Filled.Close, tr("Interrompi", "Stop"), tint = pal.danger, modifier = Modifier.clickable { vm.stopLive() })
                     }
