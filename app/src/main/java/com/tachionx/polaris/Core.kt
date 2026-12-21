@@ -121,6 +121,7 @@ object Core {
         scope.launch {
             settings.state.collect { p ->
                 voice.enabled = p.voice
+                voice.configure(p.voiceEngine, p.voiceName, p.voiceRate, p.voiceDuck)
                 if (p.crashDetection && crashDetector == null) {
                     crashDetector = CrashDetector(ctx) { g -> if (crash.value == null) crash.value = g }.also { it.start() }
                 } else if (!p.crashDetection) {

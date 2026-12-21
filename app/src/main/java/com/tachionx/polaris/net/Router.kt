@@ -121,10 +121,10 @@ object Router {
                 val text = Http.postJson(s, req.toString())
                 val root = JSONObject(text)
                 val routes = ArrayList<Route>()
-                routes.add(parseTrip(root.getJSONObject("trip"), "Consigliato"))
+                routes.add(parseTrip(root.getJSONObject("trip"), com.tachionx.polaris.data.tr("Consigliato", "Recommended")))
                 root.optJSONArray("alternates")?.let { arr ->
                     for (i in 0 until arr.length()) {
-                        runCatching { routes.add(parseTrip(arr.getJSONObject(i).getJSONObject("trip"), "Alternativa ${i + 1}")) }
+                        runCatching { routes.add(parseTrip(arr.getJSONObject(i).getJSONObject("trip"), com.tachionx.polaris.data.tr("Alternativa ", "Alternative ") + (i + 1))) }
                     }
                 }
                 return routes

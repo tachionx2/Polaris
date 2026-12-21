@@ -48,6 +48,11 @@ data class Prefs(
     val autoZoomBelowKmh: Int = 60,
     val tilt3d: Boolean = true,
     val voice: Boolean = true,
+    /** Motore di sintesi (pacchetto voce) e voce scelti; "" = predefiniti. Velocità in %. */
+    val voiceEngine: String = "",
+    val voiceName: String = "",
+    val voiceRate: Int = 100,
+    val voiceDuck: Boolean = true,
     val cameraAlerts: Boolean = true,
     val cameraAlertMeters: Int = 600,
     val speedTolerance: Int = 3,
@@ -123,6 +128,10 @@ class Settings(ctx: Context) {
             autoZoomBelowKmh = sp.getInt("autoZoomBelowKmh", d.autoZoomBelowKmh),
             tilt3d = sp.getBoolean("tilt3d", d.tilt3d),
             voice = sp.getBoolean("voice", d.voice),
+            voiceEngine = sp.getString("voiceEngine", d.voiceEngine) ?: "",
+            voiceName = sp.getString("voiceName", d.voiceName) ?: "",
+            voiceRate = sp.getInt("voiceRate", d.voiceRate),
+            voiceDuck = sp.getBoolean("voiceDuck", d.voiceDuck),
             cameraAlerts = sp.getBoolean("cameraAlerts", d.cameraAlerts),
             cameraAlertMeters = sp.getInt("cameraAlertMeters", d.cameraAlertMeters),
             speedTolerance = sp.getInt("speedTolerance", d.speedTolerance),
@@ -174,6 +183,10 @@ class Settings(ctx: Context) {
             .putInt("autoZoomBelowKmh", p.autoZoomBelowKmh)
             .putBoolean("tilt3d", p.tilt3d)
             .putBoolean("voice", p.voice)
+            .putString("voiceEngine", p.voiceEngine)
+            .putString("voiceName", p.voiceName)
+            .putInt("voiceRate", p.voiceRate)
+            .putBoolean("voiceDuck", p.voiceDuck)
             .putBoolean("cameraAlerts", p.cameraAlerts)
             .putInt("cameraAlertMeters", p.cameraAlertMeters)
             .putInt("speedTolerance", p.speedTolerance)

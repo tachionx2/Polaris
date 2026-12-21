@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,6 +128,7 @@ fun SettingsSheet(vm: MainVm) {
 
         SectionTitle(tr("Guida", "Guidance"))
         Toggle(tr("Istruzioni vocali", "Voice guidance"), value = p.voice) { v -> up { it.copy(voice = v) } }
+        if (p.voice) VoiceSettings(p) { f -> up(f) }
         Toggle(tr("Super zoom sulle svolte", "Super zoom at turns"), tr("Zoom ravvicinato sulla freccia quando la svolta è vicina e vai piano", "Close zoom on the arrow when a turn is near and you're slow"), p.autoZoomTurns) { v -> up { it.copy(autoZoomTurns = v) } }
         if (p.autoZoomTurns) SliderRow(tr("Attivo sotto", "Active below"), p.autoZoomBelowKmh.toFloat(), 20f..110f, 8, { "${it.toInt()} km/h" }) { v -> up { it.copy(autoZoomBelowKmh = v.toInt()) } }
         Toggle(tr("Vista 3D inclinata in navigazione", "Tilted 3D view while navigating"), value = p.tilt3d) { v -> up { it.copy(tilt3d = v) } }
@@ -193,4 +195,74 @@ fun SettingsSheet(vm: MainVm) {
         Text(tr("Avvisi e limiti sono indicativi: rispetta sempre la segnaletica.", "Alerts and limits are indicative: always follow road signs."),
             color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
     }
+}
+
+/** Voce: scelta della voce (della lingua dell'app), velocità, musica abbassata, motori e pacchetti voce, prova. */
+@Composable
+private fun VoiceSettings(p: com.tachionx.polaris.data.Prefs, up: ((com.tachionx.polaris.data.Prefs) -> com.tachionx.polaris.data.Prefs) -> Unit) {
+    val pal = LocalPal.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var pick by remember { mutableStateOf(false) }
+    var tick by remember { mutableStateOf(0) }
+    val voices = remember(p.voiceEngine, p.english, tick) { com.tachionx.polaris.Core.voice.voices() }
+    val engines = remember(p.voiceEngine, tick) { com.tachionx.polaris.Core.voice.engines() }
+    // il motore può impiegare un attimo a caricare le voci
+    androidx.compose.runtime.LaunchedEffect(p.voiceEngine) { kotlinx.coroutines.delay(1200); tick++ }
+    val current = voices.firstOrNull { it.first == p.voiceName }?.second ?: tr("Automatica (migliore offline)", "Automatic (best offline)")
+    val sample = tr("Tra 300 metri, svolta a destra in Via Roma.", "In 300 meters, turn right onto Main Street.")
+
+    Row(Modifier.fillMaxWidth().clickable { pick = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Voce", "Voice"), color = pal.text, fontSize = 15.sp)
+            Text(current + " · " + (if (p.english) "English" else "Italiano"), color = pal.textDim, fontSize = 12.sp)
+        }
+        Text(tr("Cambia", "Change"), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+    Text(tr("La voce parla nella lingua dell'app (vedi Lingua).", "The voice speaks the app language (see Language)."), color = pal.textDim, fontSize = 11.sp)
+    Text(tr("Velocità della voce", "Voice speed"), color = pal.text, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
+    Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(85 to tr("Lenta", "Slow"), 100 to tr("Normale", "Normal"), 115 to tr("Veloce", "Fast"), 130 to tr("Molto veloce", "Very fast")).forEach { (r, l) ->
+            Pill(l, selected = p.voiceRate == r) { up { it.copy(voiceRate = r) } }
+        }
+    }
+    Toggle(tr("Abbassa la musica mentre parla", "Lower music while speaking"), null, p.voiceDuck) { v -> up { it.copy(voiceDuck = v) } }
+    if (engines.size > 1) {
+        Text(tr("Motore voce", "Voice engine"), color = pal.text, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(tr("Predefinito", "Default"), selected = p.voiceEngine.isBlank()) { up { it.copy(voiceEngine = "", voiceName = "") } }
+            engines.forEach { (pkg, label) -> Pill(label, selected = p.voiceEngine == pkg) { up { it.copy(voiceEngine = pkg, voiceName = "") } } }
+        }
+    }
+    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SecondaryBtn(tr("▶ Prova la voce", "▶ Test voice"), Modifier.weight(1f)) { com.tachionx.polaris.Core.voice.say(sample, force = true, priority = 1) }
+        SecondaryBtn(tr("Scarica voci", "Get voices"), Modifier.weight(1f)) {
+            runCatching { ctx.startActivity(android.content.Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                .onFailure { runCatching { ctx.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        }
+    }
+    Text(tr("Altre voci e pacchetti (anche di altri motori, es. Google, Samsung, RHVoice) si installano dal telefono: poi li trovi qui.",
+        "More voices and packs (also other engines, e.g. Google, Samsung, RHVoice) are installed on the phone: then they show up here."),
+        color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+
+    if (pick) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { pick = false },
+        title = { Text(tr("Scegli la voce", "Choose voice")) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                val opts = listOf("" to tr("Automatica (migliore offline)", "Automatic (best offline)")) + voices
+                opts.forEach { (name, label) ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        up { it.copy(voiceName = name) }
+                        com.tachionx.polaris.Core.voice.configure(p.voiceEngine, name, p.voiceRate, p.voiceDuck)
+                        com.tachionx.polaris.Core.voice.say(sample, force = true, priority = 1)
+                    }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.RadioButton(selected = p.voiceName == name, onClick = null)
+                        Text(label, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                if (voices.isEmpty()) Text(tr("Nessuna voce installata per questa lingua: tocca \"Scarica voci\".", "No voice installed for this language: tap \"Get voices\"."), fontSize = 12.sp)
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton({ pick = false }) { Text("OK") } },
+    )
 }

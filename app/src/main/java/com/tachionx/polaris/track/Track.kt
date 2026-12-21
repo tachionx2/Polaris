@@ -4,8 +4,9 @@ import com.tachionx.polaris.util.LL
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class TrackKind(val label: String, val emoji: String) {
-    RECORDED("Registrato", "⏺️"), PLANNED("Pianificato", "✏️"), IMPORTED("Importato", "📥"), ITINERARY("Itinerario", "🗺️")
+enum class TrackKind(private val it: String, private val en: String, val emoji: String) {
+    RECORDED("Registrato", "Recorded", "⏺️"), PLANNED("Pianificato", "Planned", "✏️"), IMPORTED("Importato", "Imported", "📥"), ITINERARY("Itinerario", "Itinerary", "🗺️");
+    val label get() = com.tachionx.polaris.data.tr(it, en)
 }
 
 data class TrackPoint(

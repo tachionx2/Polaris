@@ -242,27 +242,36 @@ class NavEngine(
         _state.value = ns
 
         // 6) istruzioni vocali a distanze adattate alla velocità
-        if (next != null && ni >= 0) announce(ni, next, distNext, f.speed.toDouble(), after)
+        if (next != null && ni >= 0) announce(ni, next, distNext, f.speed.toDouble(), after, (System.currentTimeMillis() - f.time) / 1000.0 + 0.3)
     }
 
-    private fun announce(idx: Int, m: Maneuver, dist: Double, speed: Double, after: Maneuver?) {
-        val far = (speed * 35).coerceIn(250.0, 2000.0)
-        val mid = (speed * 15).coerceIn(120.0, 800.0)
-        val near = (speed * 5).coerceIn(25.0, 150.0)
-        fun once(level: String, text: String) {
+    /**
+     * Annunci tarati sul tempo, non su distanze fisse: l'avviso finale parte in modo che la frase
+     * sia FINITA circa 2 secondi prima della svolta, tenendo conto di velocità, durata della frase,
+     * avvio della sintesi, ritardo del GPS e intervallo tra due posizioni (non arriva mai tardi).
+     * Ordine: lontano (solo veloci) → medio "Tra 300 metri…" → "Ora svolta…".
+     */
+    private fun announce(idx: Int, m: Maneuver, dist: Double, speed: Double, after: Maneuver?, fixAgeS: Double) {
+        val v = speed.coerceAtLeast(1.4) // a piedi o quasi fermi: come camminando
+        // distanza già percorsa dall'ultima posizione GPS
+        val d = (dist - v * fixAgeS.coerceIn(0.0, 3.0)).coerceAtLeast(0.0)
+        fun once(level: String, text: String, priority: Int = 0) {
             val k = "$idx:$level"
-            if (k !in spoken) { spoken.add(k); voice.say(text) }
+            if (k !in spoken) { spoken.add(k); voice.say(text, priority = priority) }
         }
+        var nearText = m.pre.ifBlank { m.alert }
+        if (after != null && after.lengthM < 150 && m.lengthM < 150 && after.type !in listOf(4, 5, 6)) {
+            nearText = nearText.trimEnd('.') + tr(", poi ", ", then ") + after.alert.replaceFirstChar { it.lowercase() }
+        }
+        // secondi che servono: avvio sintesi 0,5 + frase + prossima posizione 1,0 + margine per agire 2,0
+        val leadS = 0.5 + voice.estimateSeconds(nearText) + 1.0 + 2.0
+        val near = (v * leadS + 8).coerceIn(18.0, 320.0)
+        val mid = (v * 16 + near).coerceIn(near + 60, 1000.0)
+        val far = (v * 40).coerceIn(800.0, 2500.0)
         when {
-            dist <= near -> {
-                var t = m.pre
-                if (after != null && after.lengthM < 150 && m.lengthM < 150 && after.type !in listOf(4, 5, 6)) {
-                    t += tr(", poi ", ", then ") + after.alert.replaceFirstChar { it.lowercase() }
-                }
-                once("near", t)
-            }
-            dist <= mid && dist > near * 1.5 -> once("mid", tr("Tra ${Geo.spokenDist(dist)}, ", "In ${spokenEn(dist)}, ") + m.alert.replaceFirstChar { it.lowercase() })
-            dist <= far && dist > mid * 1.5 && m.lengthM > 0 -> once("far", tr("Tra ${Geo.spokenDist(dist)}, ", "In ${spokenEn(dist)}, ") + m.alert.replaceFirstChar { it.lowercase() })
+            d <= near -> once("near", nearText, priority = 2)
+            d <= mid && d > near * 1.25 -> once("mid", tr("Tra ${Geo.spokenDist(d)}, ", "In ${spokenEn(d)}, ") + m.alert.replaceFirstChar { it.lowercase() })
+            v > 15 && d <= far && d > mid * 1.4 && m.lengthM > 0 -> once("far", tr("Tra ${Geo.spokenDist(d)}, ", "In ${spokenEn(d)}, ") + m.alert.replaceFirstChar { it.lowercase() })
         }
     }
 
