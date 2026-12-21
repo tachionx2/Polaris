@@ -44,7 +44,8 @@ import java.util.Locale
 @Composable
 internal fun Toggle(title: String, sub: String? = null, value: Boolean, onChange: (Boolean) -> Unit) {
     val pal = LocalPal.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    // tutta la riga si tocca (non solo l'interruttore)
+    Row(Modifier.fillMaxWidth().clickable { onChange(!value) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, color = pal.text, fontSize = 15.sp)
             if (sub != null) Text(sub, color = pal.textDim, fontSize = 12.sp)
