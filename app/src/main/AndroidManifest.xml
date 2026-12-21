@@ -62,7 +62,8 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="tachionx2.github.io" android:pathPrefix="/polaris-live" />
+                <data android:scheme="https" android:host="tachionx2.github.io" android:pathPrefix="/Polaris-Live" />
+                <data android:pathPrefix="/polaris-live" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

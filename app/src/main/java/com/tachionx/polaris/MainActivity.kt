@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
         data ?: return
         if (data.scheme == "geo") { openGeo(data); return }
         if (data.scheme == "polaris") { openPolaris(data); return }
-        if (data.scheme == "https" && data.host == "tachionx2.github.io" && data.path.orEmpty().startsWith("/polaris-live")) {
+        if (data.scheme == "https" && data.host == "tachionx2.github.io" && data.path.orEmpty().lowercase().startsWith("/polaris-live")) {
             vm.followFriend(data.toString()); return
         }
         if (data.scheme == "content" || data.scheme == "file") vm.importUri(data, displayName(data))
@@ -177,6 +177,11 @@ class MainActivity : ComponentActivity() {
             "share" -> vm.startLive(u.getQueryParameter("min")?.toIntOrNull(), false)?.let {
                 android.util.Log.i("POLAPP", "live link=${it.link}")
                 vm.openShare(null)
+            }
+            "place" -> {
+                val lat = u.getQueryParameter("lat")?.toDoubleOrNull()
+                val lon = u.getQueryParameter("lon")?.toDoubleOrNull()
+                if (lat != null && lon != null) vm.showPlace(Place(u.getQueryParameter("name") ?: tr("Punto", "Point"), "", LL(lat, lon)))
             }
             "zoom" -> u.getQueryParameter("z")?.toDoubleOrNull()?.let { z ->
                 vm.map?.let { m -> m.moveTo(m.center(), z, durationMs = 0) }

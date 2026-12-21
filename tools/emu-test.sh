@@ -46,17 +46,23 @@ adb logcat -d | grep -o 'live link=[^ ]*' | tail -1 | cut -d= -f2- > $OUT/live_l
 adb shell input keyevent 4; sleep 2
 
 # 2) "Parti da…": la destinazione resta, la partenza è La mia posizione
-deep "geo:45.0628,7.6787?q=45.0628,7.6787(Porta Nuova)"; sleep 8
+deep "polaris://place?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova"; sleep 8
 shot 03_place
 tapText "Parti da"; sleep 4
 shot 04_origin_search
 tapText "La mia posizione"; sleep 15
 shot 05_preview_origin
+dump > $OUT/ui_preview_origin.xml
 deep "polaris://zoom?z=10"; sleep 6
 shot 06_zoom10
 deep "polaris://zoom?z=13"; sleep 6
 shot 07_zoom13
 deep "polaris://end"; sleep 3
+
+# 2b) Visualizzatore web: la stessa condivisione aperta come amico in Polaris
+LINK=$(cat $OUT/live_link.txt)
+[ -n "$LINK" ] && deep "polaris://live?s=${LINK#*#}"; sleep 15
+shot 07b_friend_in_app
 
 # 3) Pianificatore
 deep "polaris://plan"; sleep 4

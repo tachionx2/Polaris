@@ -56,23 +56,25 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         }
     }
 
+    /** Pixel fisici: solo per disegnare le bitmap delle icone. */
     private fun dp(v: Float) = v * density
+    // Nota: le proprietà di stile MapLibre (spessori, raggi) sono già in pixel logici: NON moltiplicare per la densità.
 
     /** Spessore che segue lo zoom: sottile da lontano, pieno da vicino (base = valore a zoom 16). */
     private fun zw(base: Float): Expression = Expression.interpolate(
         Expression.exponential(1.5f), Expression.zoom(),
-        Expression.stop(4, dp(base * 0.22f)),
-        Expression.stop(9, dp(base * 0.38f)),
-        Expression.stop(13, dp(base * 0.65f)),
-        Expression.stop(16, dp(base)),
-        Expression.stop(19, dp(base * 1.5f)),
+        Expression.stop(4, (base * 0.22f)),
+        Expression.stop(9, (base * 0.38f)),
+        Expression.stop(13, (base * 0.65f)),
+        Expression.stop(16, (base)),
+        Expression.stop(19, (base * 1.5f)),
     )
 
     /** Raggio per ruolo (inizio/fine/selezionato/intermedio) scalato con lo zoom. */
     private fun roleRadius(mid: Float, startEnd: Float, sel: Float): Expression {
         fun m(k: Float) = Expression.match(
-            Expression.get("role"), Expression.literal(dp(mid * k)),
-            Expression.stop("start", dp(startEnd * k)), Expression.stop("end", dp(startEnd * k)), Expression.stop("sel", dp(sel * k)),
+            Expression.get("role"), Expression.literal((mid * k)),
+            Expression.stop("start", (startEnd * k)), Expression.stop("end", (startEnd * k)), Expression.stop("sel", (sel * k)),
         )
         return Expression.interpolate(
             Expression.linear(), Expression.zoom(),

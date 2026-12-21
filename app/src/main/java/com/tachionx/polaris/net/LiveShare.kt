@@ -46,7 +46,7 @@ data class LivePosition(
  * Privacy: ogni messaggio è cifrato AES-256-GCM; la chiave sta solo nel link (dopo il #) e non passa dai server.
  */
 object LiveShare {
-    const val VIEWER = "https://tachionx2.github.io/polaris-live/"
+    const val VIEWER = "https://tachionx2.github.io/Polaris-Live/"
     private const val BROKER = "ssl://broker.hivemq.com:8883"
     private const val PREFIX = "polaris/live/"
 
