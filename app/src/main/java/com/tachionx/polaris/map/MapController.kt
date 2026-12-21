@@ -93,7 +93,7 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         st.addImage("camera", cameraBitmap(pal.camera))
         st.addImage("parking", parkingBitmap())
         st.addImage("pin", pinBitmap(pal.route))
-        listOf("offline-preview", "alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor")
+        listOf("myplaces", "offline-preview", "alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
         fun add(l: Layer) = st.addLayer(l)
@@ -165,6 +165,10 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
             P.iconImage("pin"), P.iconSize(zIcon()), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM)))
         add(CircleLayer("anchor-c", "anchor").withProperties(
             P.circleRadius(zw(6f)), P.circleColor(0xFFE5484D.toInt()), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(2f))))
+        // i miei luoghi: stelline dorate
+        add(CircleLayer("myplaces-c", "myplaces").withProperties(
+            P.circleRadius(roleRadius(6.5f, 6.5f, 6.5f)), P.circleColor(0xFFE8B931.toInt()),
+            P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(2.5f))))
         add(SymbolLayer("parking-s", "parking").withProperties(
             P.iconImage("parking"), P.iconSize(zIcon()), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM)))
         add(CircleLayer("friend-halo", "friend").withProperties(
@@ -319,6 +323,7 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
     fun setMarker(ll: LL?) = set("marker", points(listOfNotNull(ll)))
     fun setAnchor(ll: LL?) = set("anchor", points(listOfNotNull(ll)))
     fun setParking(ll: LL?) = set("parking", points(listOfNotNull(ll)))
+    fun setMyPlaces(lls: List<LL>) = set("myplaces", points(lls))
     fun setFriend(ll: LL?) = set("friend", points(listOfNotNull(ll)))
 
     fun setPuck(ll: LL?, bearing: Float?, accuracyM: Float) {

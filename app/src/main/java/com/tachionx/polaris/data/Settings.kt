@@ -53,6 +53,8 @@ data class Prefs(
     val voiceName: String = "",
     val voiceRate: Int = 100,
     val voiceDuck: Boolean = true,
+    /** Andata e ritorno: all'arrivo prepara da solo il percorso per tornare alla partenza. */
+    val autoReturn: Boolean = false,
     val cameraAlerts: Boolean = true,
     val cameraAlertMeters: Int = 600,
     val speedTolerance: Int = 3,
@@ -132,6 +134,7 @@ class Settings(ctx: Context) {
             voiceName = sp.getString("voiceName", d.voiceName) ?: "",
             voiceRate = sp.getInt("voiceRate", d.voiceRate),
             voiceDuck = sp.getBoolean("voiceDuck", d.voiceDuck),
+            autoReturn = sp.getBoolean("autoReturn", d.autoReturn),
             cameraAlerts = sp.getBoolean("cameraAlerts", d.cameraAlerts),
             cameraAlertMeters = sp.getInt("cameraAlertMeters", d.cameraAlertMeters),
             speedTolerance = sp.getInt("speedTolerance", d.speedTolerance),
@@ -187,6 +190,7 @@ class Settings(ctx: Context) {
             .putString("voiceName", p.voiceName)
             .putInt("voiceRate", p.voiceRate)
             .putBoolean("voiceDuck", p.voiceDuck)
+            .putBoolean("autoReturn", p.autoReturn)
             .putBoolean("cameraAlerts", p.cameraAlerts)
             .putInt("cameraAlertMeters", p.cameraAlertMeters)
             .putInt("speedTolerance", p.speedTolerance)

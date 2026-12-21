@@ -97,6 +97,7 @@ object Core {
         com.tachionx.polaris.net.LiveShare.onFriendPoints = { pts -> recorder.onFriendPoints(pts) }
         com.tachionx.polaris.nav.RouteStore.init(ctx)
         com.tachionx.polaris.fitness.Steps.init(ctx)
+        com.tachionx.polaris.data.MyPlaces.init(ctx)
         appCtx = ctx.applicationContext
         if (settings.value.fitnessOn) com.tachionx.polaris.fitness.Steps.schedule(ctx, true)
         // contapassi in diretta solo mentre registro me stesso con il fitness attivo

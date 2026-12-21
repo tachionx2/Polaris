@@ -296,6 +296,7 @@ fun TracksSheet(vm: MainVm) {
             LaunchedEffect(Unit) { vm.offline.refresh() }
             Pill(tr("Mappe offline", "Offline maps") + if (packs.isNotEmpty()) " (${packs.size})" else "", emoji = "🗺️") { vm.open(Sheet.OFFLINE) }
             Pill(tr("Registra", "Record"), emoji = "⏺️") { vm.openRecord() }
+            Pill(tr("I miei luoghi", "My places"), emoji = "⭐") { vm.open(Sheet.MYPLACES) }
             Pill("Fitness", emoji = "🏃") { vm.open(Sheet.FITNESS) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

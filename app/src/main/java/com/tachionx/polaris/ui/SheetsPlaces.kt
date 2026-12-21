@@ -1,5 +1,8 @@
 package com.tachionx.polaris.ui
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.verticalScroll
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -149,6 +152,14 @@ fun SearchSheet(vm: MainVm) {
             keyboardActions = KeyboardActions(onSearch = { res.firstOrNull()?.let { vm.onSearchResult(it) } }),
             shape = RoundedCornerShape(18.dp),
         )
+        // I miei luoghi: sempre a portata per destinazione, partenza e tappa
+        val mine by com.tachionx.polaris.data.MyPlaces.all.collectAsState()
+        if (q.length < 2 && mine.isNotEmpty()) {
+            SectionTitle(tr("I miei luoghi", "My places"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                mine.forEach { m -> Pill(m.label, emoji = m.emoji) { vm.onSearchResult(m.toPlace()) } }
+            }
+        }
         if (q.length < 2 && target == SearchFor.STOP) {
             Pill(tr("Scegli sulla mappa", "Pick on map"), emoji = "🎯", modifier = Modifier.padding(top = 10.dp)) { vm.startPick(PickTarget.STOP) }
         } else if (q.length < 2 && target == SearchFor.DEST) {
@@ -157,6 +168,7 @@ fun SearchSheet(vm: MainVm) {
                 Pill(tr("Scegli sulla mappa", "Pick on map"), emoji = "🎯") { vm.startPick(PickTarget.DEST) }
                 vm.parking()?.let { Pill(tr("Torna al veicolo", "Back to vehicle"), emoji = "🅿️") { vm.backToParking() } }
                 Pill(tr("Itinerari salvati", "Saved itineraries"), emoji = "🗺️") { vm.open(Sheet.TRACKS) }
+                if (mine.isEmpty()) Pill(tr("I miei luoghi", "My places"), emoji = "⭐") { vm.open(Sheet.MYPLACES) }
             }
             SectionTitle(tr("Cerca vicino", "Nearby"))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -165,8 +177,10 @@ fun SearchSheet(vm: MainVm) {
         }
         if (q.length >= 2) {
             LazyColumn(Modifier.heightIn(max = 520.dp).padding(top = 8.dp)) {
+                val myHits = com.tachionx.polaris.data.MyPlaces.match(q)
+                items(myHits) { m -> PlaceRow(Place("${m.emoji} ${m.label}", m.address, m.ll, "myplace"), vm.myLL) { vm.onSearchResult(m.toPlace()) } }
                 items(res) { p -> PlaceRow(p, vm.myLL) { vm.onSearchResult(p) } }
-                if (res.isEmpty() && !busy && q.length >= 2) item { Text(tr("Nessun risultato", "No results"), color = pal.textDim, modifier = Modifier.padding(16.dp)) }
+                if (res.isEmpty() && myHits.isEmpty() && !busy && q.length >= 2) item { Text(tr("Nessun risultato", "No results"), color = pal.textDim, modifier = Modifier.padding(16.dp)) }
             }
         }
     }
@@ -179,8 +193,18 @@ fun PlaceSheet(vm: MainVm) {
     val p by vm.selected.collectAsState()
     val nav by Core.nav.state.collectAsState()
     val place = p ?: return
+    val mineAll by com.tachionx.polaris.data.MyPlaces.all.collectAsState()
+    val saved = remember(mineAll, place.ll) { com.tachionx.polaris.data.MyPlaces.at(place.ll) }
+    var saving by remember { mutableStateOf(false) }
+    if (saving) SaveMyPlaceDialog(place, saved) { saving = false }
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
-        Text(place.title, color = pal.text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text((saved?.let { it.emoji + " " } ?: "") + place.title, color = pal.text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            // salva tra i miei luoghi (stella piena = già salvato: tocca per modificare)
+            Text(if (saved != null) "★" else "☆", color = pal.accent, fontSize = 28.sp,
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { saving = true }.testTag("btn:star").padding(horizontal = 8.dp))
+        }
+        if (saved != null && saved.label != place.title) Text(tr("Salvato come ", "Saved as ") + saved.label, color = pal.accent, fontSize = 13.sp)
         if (place.detail.isNotBlank()) Text(place.detail, color = pal.textDim, fontSize = 14.sp)
         val fix by Core.location.fix.collectAsState()
         val heading by Core.compass.heading.collectAsState()
@@ -339,5 +363,101 @@ fun SosSheet(vm: MainVm, ctx: Context = LocalContext.current) {
             tr("Aggiungi i contatti di emergenza nelle Impostazioni › Sicurezza.", "Add emergency contacts in Settings › Safety."),
             color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp),
         )
+    }
+}
+
+/** Salva un luogo tra i miei luoghi con un'etichetta (Casa, Lavoro… o personale) e un'icona. */
+@Composable
+fun SaveMyPlaceDialog(place: Place, existing: com.tachionx.polaris.data.MyPlace?, onClose: () -> Unit) {
+    val pal = LocalPal.current
+    var label by remember { mutableStateOf(existing?.label ?: "") }
+    var emoji by remember { mutableStateOf(existing?.emoji ?: "⭐") }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (existing != null) tr("Modifica luogo", "Edit place") else tr("Salva nei miei luoghi", "Save to my places")) },
+        text = {
+            Column {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.tachionx.polaris.data.MyPlaces.presets.forEach { (e, it, en) ->
+                        val l = tr(it, en)
+                        Pill(l, selected = label == l, emoji = e) { label = l; emoji = e }
+                    }
+                }
+                OutlinedTextField(label, { label = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    label = { Text(tr("Etichetta (es. Casa Lucca)", "Label (e.g. Beach house)")) })
+                Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    com.tachionx.polaris.data.MyPlaces.emojis.forEach { e ->
+                        Text(e, fontSize = 24.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                            .background(if (e == emoji) pal.accent.copy(alpha = 0.25f) else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { emoji = e }.padding(6.dp))
+                    }
+                }
+                Text(place.detail.ifBlank { place.title }, color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp), maxLines = 2)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton({
+                val addr = listOf(place.title, place.detail).filter { it.isNotBlank() && it != label }.distinct().joinToString(", ")
+                com.tachionx.polaris.data.MyPlaces.put(label.ifBlank { place.title }, emoji, place.ll, addr, existing?.id)
+                Core.toast(tr("Salvato: ", "Saved: ") + label.ifBlank { place.title })
+                onClose()
+            }) { Text(tr("Salva", "Save")) }
+        },
+        dismissButton = {
+            Row {
+                if (existing != null) androidx.compose.material3.TextButton({ com.tachionx.polaris.data.MyPlaces.remove(existing.id); onClose() }) {
+                    Text(tr("Rimuovi", "Remove"), color = pal.danger)
+                }
+                androidx.compose.material3.TextButton(onClose) { Text(tr("Annulla", "Cancel")) }
+            }
+        },
+    )
+}
+
+/** I miei luoghi: elenco con Vai, Parti da qui, Modifica; aggiunta della posizione attuale. */
+@Composable
+fun MyPlacesSheet(vm: MainVm) {
+    val pal = LocalPal.current
+    val list by com.tachionx.polaris.data.MyPlaces.all.collectAsState()
+    val nav by Core.nav.state.collectAsState()
+    var edit by remember { mutableStateOf<com.tachionx.polaris.data.MyPlace?>(null) }
+    var addHere by remember { mutableStateOf<Place?>(null) }
+    edit?.let { m -> SaveMyPlaceDialog(m.toPlace().copy(name = m.label, detail = m.address), m) { edit = null } }
+    addHere?.let { pl -> SaveMyPlaceDialog(pl, null) { addHere = null } }
+    Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 22.dp).verticalScroll(rememberScrollState())) {
+        Text(tr("I miei luoghi", "My places"), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(tr("Usali come destinazione, partenza o tappa, anche a voce (\"portami a casa\").", "Use them as destination, start or stop, also by voice (\"take me home\")."),
+            color = pal.textDim, fontSize = 12.sp)
+        if (list.isEmpty()) Text(tr("Nessun luogo salvato. Apri un luogo (ricerca o tocco sulla mappa) e tocca ☆, oppure salva dove sei ora.",
+            "No saved places. Open a place (search or tap the map) and tap ☆, or save where you are now."), color = pal.textDim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        list.forEach { m ->
+            Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(pal.surfaceLo).padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(m.emoji, fontSize = 22.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(m.label, color = pal.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        val d = vm.myLL?.let { " · " + Geo.formatDist(Geo.dist(it, m.ll)) } ?: ""
+                        Text(m.address.ifBlank { m.ll.toString() } + d, color = pal.textDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(if (nav.active) tr("Tappa", "Stop") else tr("Vai", "Go"), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { vm.close(); if (nav.active) vm.addDestination(m.toPlace()) else vm.navigateTo(m.toPlace()) })
+                    if (!nav.active) Text(tr("Parti da qui", "Start here"), color = pal.accent, fontSize = 14.sp, modifier = Modifier.clickable { vm.close(); vm.setOrigin(m.toPlace()) })
+                    Text(tr("Mappa", "Map"), color = pal.accent, fontSize = 14.sp, modifier = Modifier.clickable { vm.showPlace(m.toPlace()) })
+                    Spacer(Modifier.weight(1f))
+                    Text(tr("Modifica", "Edit"), color = pal.textDim, fontSize = 14.sp, modifier = Modifier.clickable { edit = m })
+                }
+            }
+        }
+        SecondaryBtn(tr("⭐ Salva dove sono ora", "⭐ Save where I am"), Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            val ll = vm.myLL
+            if (ll == null) Core.toast(tr("Posizione GPS non ancora disponibile", "GPS position not available yet"))
+            else {
+                val w = Core.where.value
+                addHere = Place(listOfNotNull(w?.road, w?.municipality).joinToString(", ").ifBlank { tr("Posizione", "Position") }, w?.municipality ?: "", ll, "pin")
+            }
+        }
     }
 }

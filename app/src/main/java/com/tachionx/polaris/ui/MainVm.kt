@@ -35,7 +35,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 enum class Mode { MAP, PREVIEW, NAV, PLAN, HUD }
-enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP, SHARE, RECORD, FITNESS }
+enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP, SHARE, RECORD, FITNESS, MYPLACES }
 enum class PickTarget { ORIGIN, DEST, STOP, PIN, PARKING }
 /** Cosa sta cercando l'utente nella scheda di ricerca. */
 enum class SearchFor { DEST, ORIGIN, STOP }
@@ -162,7 +162,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------ DETTATURA ------------------------------
 
-    private val cmdDest = listOf("portami a ", "portami al ", "portami alla ", "portami in ", "vai a ", "vai al ", "vai alla ", "vai in ", "naviga verso ", "navigazione verso ",
+    private val cmdDest = listOf("torna a ", "torna al ", "torna alla ", "torniamo a ", "riportami a ","portami a ", "portami al ", "portami alla ", "portami in ", "vai a ", "vai al ", "vai alla ", "vai in ", "naviga verso ", "navigazione verso ",
         "naviga a ", "andiamo a ", "andiamo al ", "andiamo in ", "voglio andare a ", "voglio andare in ", "destinazione ",
         "take me to ", "navigate to ", "go to ", "drive to ", "directions to ", "destination ")
     private val cmdStop = listOf("aggiungi una tappa a ", "aggiungi una tappa ", "aggiungi tappa a ", "aggiungi tappa ", "aggiungi la tappa ", "fai una tappa a ", "tappa a ", "tappa ",
@@ -205,7 +205,21 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             val near = myLL ?: map?.center()
             var found: List<Place> = emptyList()
             var used = candidates.first()
-            for (c in candidates) {
+            // prima i miei luoghi ("casa", "casa Lucca", "lavoro"…): etichetta esatta, poi parziale
+            val exact = candidates.firstNotNullOfOrNull { com.tachionx.polaris.data.MyPlaces.exact(it) }
+            val partial = if (exact == null) com.tachionx.polaris.data.MyPlaces.match(candidates.first()) else emptyList()
+            if (exact == null && partial.size > 1) {
+                // più luoghi possibili ("casa" → Casa Lucca, Casa Eindhoven): si sceglie dall'elenco
+                searching.value = false
+                query.value = candidates.first()
+                results.value = emptyList() // la ricerca mostra già i miei luoghi corrispondenti
+                if (auto) Core.voice.say(tr("Quale? ", "Which one? ") + partial.take(3).joinToString(tr(" o ", " or ")) { it.label }, urgent = true)
+                sheet.value = Sheet.SEARCH
+                return@launch
+            }
+            val mine = exact ?: partial.firstOrNull()
+            if (mine != null) { found = listOf(mine.toPlace()); used = mine.label }
+            if (found.isEmpty()) for (c in candidates) {
                 val r = runCatching { Geocoder.search(c, near) }.getOrDefault(emptyList())
                 if (r.isNotEmpty()) { found = r; used = c; break }
             }
@@ -464,6 +478,13 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         if (destinations.value.isEmpty()) { Core.toast(tr("Nessuna destinazione", "No destination")); return }
         if (!gpsEnabled.value) Core.toast(tr("Attenzione: GPS spento, la guida partirà quando lo attivi", "Warning: GPS is off, guidance starts when you turn it on"))
         Core.resumable.value = null
+        // per il ritorno: punto di partenza (scelto o posizione attuale) e tappe del viaggio
+        val startStop = origin.value ?: myLL?.let { ll ->
+            val w = Core.where.value
+            Stop(ll, listOfNotNull(w?.road, w?.municipality).joinToString(", ").ifBlank { tr("Punto di partenza", "Starting point") })
+        }
+        tripForReturn = startStop?.let { ReturnTrip(it, destinations.value) }
+        returnOffer.value = null
         Core.nav.start(r, destinations.value)
         sheet.value = Sheet.NONE
         pick.value = null
@@ -603,6 +624,35 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         map?.setStops(s.stops.map { it.ll })
         startNav()
         Core.toast(tr("Percorso memorizzato: funziona anche senza rete", "Stored route: works without network"))
+    }
+
+    // ------------------------------ RITORNO ------------------------------
+
+    data class ReturnTrip(val origin: Stop, val stops: List<Stop>)
+    private var tripForReturn: ReturnTrip? = null
+    /** Proposta "Torna alla partenza" dopo l'arrivo. */
+    val returnOffer = MutableStateFlow<ReturnTrip?>(null)
+
+    /** Arrivo a destinazione: propone il ritorno; con "Andata e ritorno" prepara già il percorso. */
+    fun onArrived() {
+        val t = tripForReturn ?: return
+        if (Geo.dist(t.origin.ll, t.stops.last().ll) < 150) return // giro ad anello: niente ritorno
+        returnOffer.value = t
+        if (settings.value.autoReturn) viewModelScope.launch {
+            delay(4_000)
+            if (Core.nav.state.value.arrived) endNav()
+            planReturn(reverse = false)
+            Core.voice.say(tr("Percorso di ritorno pronto. Premi Avvia quando vuoi.", "Return route ready. Press Start when you want."))
+        }
+    }
+
+    /** Ritorno: dritto alla partenza, oppure stesso viaggio al contrario (tappe in ordine inverso). */
+    fun planReturn(reverse: Boolean) {
+        val t = returnOffer.value ?: tripForReturn ?: return
+        returnOffer.value = null
+        destinations.value = if (reverse && t.stops.size > 1) t.stops.dropLast(1).reversed() + t.origin else listOf(t.origin)
+        origin.value = null
+        planRoute()
     }
 
     fun endNav() {

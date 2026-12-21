@@ -216,6 +216,10 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.i("POLAPP", "reverse -> " + w.map { it.road + ", " + it.municipality }.getOrElse { "ERR " + it.message })
             }
             "fitness" -> vm.open(com.tachionx.polaris.ui.Sheet.FITNESS)
+            "myplaces" -> vm.open(com.tachionx.polaris.ui.Sheet.MYPLACES)
+            // test: polaris://saveplace?label=Casa&lat=…&lon=…
+            "saveplace" -> com.tachionx.polaris.data.MyPlaces.put(u.getQueryParameter("label") ?: "Casa", "🏠",
+                com.tachionx.polaris.util.LL(u.getQueryParameter("lat")!!.toDouble(), u.getQueryParameter("lon")!!.toDouble()), u.getQueryParameter("addr") ?: "")
             // test della dettatura (testo come se riconosciuto dal microfono)
             "dictate" -> u.getQueryParameter("q")?.let { vm.voiceSearch(listOf(it), com.tachionx.polaris.ui.SearchFor.DEST, auto = u.getQueryParameter("auto") != "0") }
             "voices" -> android.util.Log.i("POLAPP", "voices=" + Core.voice.voices().joinToString { it.second } + " engines=" + Core.voice.engines().joinToString { it.second })

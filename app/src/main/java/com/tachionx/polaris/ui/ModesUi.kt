@@ -96,6 +96,7 @@ fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
                 Pill(tr("Tappa", "Stop"), emoji = "＋") { vm.pick.value = null; vm.openSearch(SearchFor.STOP) }
                 Pill(tr("Dalla mappa", "From map"), emoji = "🎯") { vm.startPick(PickTarget.STOP) }
                 RoundBtn(Icons.Filled.SwapVert, tr("Inverti", "Reverse"), size = 38.dp) { vm.reverseItinerary() }
+                Pill(tr("Andata e ritorno", "Round trip"), selected = p.autoReturn, emoji = "↩") { vm.settings.update { it.copy(autoReturn = !it.autoReturn) } }
                 Pill("Offline", emoji = "⬇️") { vm.open(Sheet.OFFLINE) }
             }
 

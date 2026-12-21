@@ -202,6 +202,8 @@ fun MainScreen(vm: MainVm) {
     }
     LaunchedEffect(recPts.size, selfRec, ready) { vm.map?.setRecorded(recPts) }
     LaunchedEffect(friendPts.size, friendRec, ready) { vm.map?.setFriendTrack(friendPts) }
+    val myPlaces by com.tachionx.polaris.data.MyPlaces.all.collectAsState()
+    LaunchedEffect(myPlaces, ready) { vm.map?.setMyPlaces(myPlaces.map { it.ll }) }
     LaunchedEffect(parkingSpot, ready) { vm.map?.setParking(parkingSpot) }
     var friendCentered by remember { mutableStateOf(false) }
     LaunchedEffect(friend, followingFriend, ready) {
@@ -214,7 +216,14 @@ fun MainScreen(vm: MainVm) {
             if (me != null && Geo.dist(me, fr.ll) > 150) vm.map?.fit(listOf(me, fr.ll), padPx = 180, bottomPx = 300) else vm.map?.moveTo(fr.ll, 15.5)
         }
     }
-    LaunchedEffect(nav.arrived) { if (nav.arrived) { delay(8000); if (Core.nav.state.value.arrived) vm.endNav() } }
+    LaunchedEffect(nav.arrived) {
+        if (nav.arrived) {
+            vm.onArrived()
+            delay(8000)
+            if (Core.nav.state.value.arrived) vm.endNav()
+        }
+    }
+    val returnOffer by vm.returnOffer.collectAsState()
 
     PolarisTheme(pal) {
         if (mode == Mode.HUD) {
@@ -272,6 +281,22 @@ fun MainScreen(vm: MainVm) {
                     else -> {}
                 }
                 CameraBanner(camAlert, Modifier.padding(top = 8.dp))
+                returnOffer?.takeIf { mode == Mode.MAP && !nav.active }?.let { rt ->
+                    Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("↩", fontSize = 18.sp, color = pal.accent)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Torna alla partenza", "Back to start"), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(rt.origin.name, color = pal.textDim, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        if (rt.stops.size > 1) Text(tr("Al contrario", "Reverse"), color = pal.accent, fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.planReturn(reverse = true) }.padding(6.dp))
+                        Text(tr("Torna", "Go"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.planReturn(reverse = false) }.padding(8.dp))
+                        Icon(Icons.Filled.Close, null, tint = pal.textDim, modifier = Modifier.clickable { vm.returnOffer.value = null })
+                    }
+                }
                 resumable?.takeIf { mode == Mode.MAP && !nav.active }?.let { rs ->
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -531,6 +556,7 @@ fun MainScreen(vm: MainVm) {
                     Sheet.SHARE -> ShareSheet(vm)
                     Sheet.RECORD -> RecordSheet(vm)
                     Sheet.FITNESS -> FitnessSheet(vm)
+                    Sheet.MYPLACES -> MyPlacesSheet(vm)
                     Sheet.NONE -> {}
                 }
             }

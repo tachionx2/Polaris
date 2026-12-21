@@ -167,6 +167,20 @@ deep "polaris://dictate?q=aggiungi%20tappa%20via%20po%2010%20torino"; sleep 14
 shot 26_dictate_stop
 deep "polaris://end"; sleep 2
 
+# 3f) I miei luoghi: salvataggio, ricerca, voce
+deep "polaris://saveplace?label=Casa\&lat=45.0628\&lon=7.6787\&addr=Porta%20Nuova%2C%20Torino"; sleep 1
+deep "polaris://saveplace?label=Casa%20Lucca\&lat=43.8429\&lon=10.5027\&addr=Lucca"; sleep 1
+deep "polaris://sheet?name=SEARCH"; sleep 3
+adb shell input keyevent 4; sleep 1
+shot 27_search_myplaces
+adb shell input keyevent 4; sleep 1
+deep "polaris://dictate?q=portami%20a%20casa"; sleep 12
+shot 28_voice_home
+deep "polaris://end"; sleep 2
+deep "polaris://myplaces"; sleep 3
+shot 29_myplaces
+adb shell input keyevent 4; sleep 2
+
 # 3e) Voce: elenco voci/motori e scheda impostazioni
 deep "polaris://voices"; sleep 2
 deep "polaris://sheet?name=SETTINGS"; sleep 4

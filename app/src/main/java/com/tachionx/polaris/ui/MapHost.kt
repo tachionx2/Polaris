@@ -88,6 +88,9 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                         else vm.planTap(ll)
                     }
                     map.queryRenderedFeatures(pt, "parking-s").isNotEmpty() -> vm.showParking()
+                    map.queryRenderedFeatures(pt, "myplaces-c").isNotEmpty() -> {
+                        com.tachionx.polaris.data.MyPlaces.all.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { m -> vm.showPlace(m.toPlace()) }
+                    }
                     map.queryRenderedFeatures(pt, "pois-c").isNotEmpty() -> {
                         vm.pois.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { vm.showPlace(it) }
                     }
