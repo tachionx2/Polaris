@@ -167,10 +167,12 @@ object OfflineData {
                 File(d, "meta.json").writeText(meta.toString())
                 OfflineRouter.forget(pack); OfflineSearch.forget(pack)
                 set(pack) { it.copy(progress = 1f, done = true, running = false, error = null, nodes = b.nodeCount, places = idx.size, bytes = dirSize(d)) }
+                android.util.Log.i("POLAPP", "offline data done $pack nodes=${b.nodeCount} places=${idx.size} bytes=${dirSize(d)}")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 set(pack) { it.copy(running = false, error = (e.message ?: e.javaClass.simpleName).take(120)) }
+                android.util.Log.w("POLAPP", "offline data error $pack: $e")
             }
         }
     }

@@ -313,6 +313,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             val res = runCatching { Router.route(listOf(start) + dests.map { it.ll }, settings.value) }
             routing.value = false
             res.onSuccess { rs ->
+                android.util.Log.i("POLAPP", "route ok n=${rs.size} label=${rs.first().label} km=${rs.first().lengthM / 1000} mans=${rs.first().maneuvers.size}")
                 routes.value = rs
                 routeIndex.value = 0
                 showPreview()
@@ -416,12 +417,12 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         .joinToString(";") { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lon) }
 
     /** Area: rettangolo (inquadratura) o cerchio (centro mappa + raggio). */
-    fun downloadArea(name: String, circle: Boolean, radiusM: Double, maxZ: Int, density: Float) {
+    fun downloadArea(name: String, circle: Boolean, radiusM: Double, maxZ: Int, density: Float, at: LL? = null) {
         val m = map ?: return
         val pack = "p${System.currentTimeMillis()}"
         val extra = org.json.JSONObject().put("pack", pack).put("title", name).put("kind", if (circle) "circle" else "rect").put("maxz", maxZ)
         if (circle) {
-            val c = m.center()
+            val c = at ?: m.center()
             extra.put("lat", c.lat).put("lon", c.lon).put("r", radiusM)
             val poly = listOf(com.tachionx.polaris.map.OfflineShapes.circle(c, radiusM))
             // strade e luoghi per percorsi e ricerca senza rete

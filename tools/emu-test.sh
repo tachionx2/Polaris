@@ -122,6 +122,23 @@ shot 15_track_self
 adb shell input keyevent 4; sleep 3
 shot 16_speed_map
 
+# 3c) Percorsi e ricerca senza rete: scarica un cerchio di 1,5 km, poi spegne la rete
+fix 45.0703 7.6869; deep "polaris://zoom?z=14"; sleep 4
+deep "polaris://offarea?r=1800\&lat=45.0670\&lon=7.6830"; sleep 5
+for k in $(seq 1 40); do adb logcat -d | grep -qE "offline data (done|error)" && break; sleep 8; done
+deep "polaris://sheet?name=OFFLINE"; sleep 4
+adb shell input swipe 540 1900 540 600 400; sleep 2
+shot 17_offline_list
+dump | tr '>' '\n' | grep -o 'text="[^"]*offline[^"]*"' | head -5 > $OUT/offline_status.txt
+adb shell input keyevent 4; sleep 1
+adb shell svc wifi disable; adb shell svc data disable; sleep 6
+deep "polaris://offsearch?q=via%20po"; sleep 6
+deep "polaris://offsearch?q=piazza%20castello"; sleep 6
+deep "polaris://navigate?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova"; sleep 15
+shot 18_offline_route
+adb shell svc wifi enable; adb shell svc data enable; sleep 6
+deep "polaris://end"; sleep 2
+
 # 4) Avvio navigazione col pulsante (l'emulatore va spesso in crash grafico qui: ultimo passo)
 deep "polaris://navigate?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova"; sleep 18
 tapText "Avvia"; sleep 8

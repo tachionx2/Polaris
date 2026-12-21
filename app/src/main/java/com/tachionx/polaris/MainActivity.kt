@@ -203,6 +203,16 @@ class MainActivity : ComponentActivity() {
             }
             "lap" -> (if (u.getQueryParameter("who") == "friend") Core.recorder.friend.value else Core.recorder.self.value)?.let { vm.lap(it) }
             "recstop" -> (if (u.getQueryParameter("who") == "friend") Core.recorder.friend.value else Core.recorder.self.value)?.let { vm.stopRec(it) }
+            // test mappe offline: polaris://offarea?r=1500 (cerchio attorno al centro mappa) · polaris://offsearch?q=…
+            "offarea" -> vm.downloadArea("Test", true, u.getQueryParameter("r")?.toDoubleOrNull() ?: 1500.0, 14, resources.displayMetrics.density,
+                u.getQueryParameter("lat")?.toDoubleOrNull()?.let { la -> u.getQueryParameter("lon")?.toDoubleOrNull()?.let { com.tachionx.polaris.util.LL(la, it) } })
+            "offsearch" -> lifecycleScope.launch {
+                val q = u.getQueryParameter("q") ?: ""
+                val r = runCatching { com.tachionx.polaris.net.Geocoder.search(q, Core.location.fix.value?.ll) }
+                android.util.Log.i("POLAPP", "search '$q' -> " + r.map { l -> l.take(3).joinToString(" | ") { it.name + " (" + it.detail + ")" } + " n=" + l.size }.getOrElse { "ERR " + it.message })
+                val w = runCatching { com.tachionx.polaris.net.Geocoder.reverse(Core.location.fix.value?.ll ?: com.tachionx.polaris.util.LL(45.07, 7.68)) }
+                android.util.Log.i("POLAPP", "reverse -> " + w.map { it.road + ", " + it.municipality }.getOrElse { "ERR " + it.message })
+            }
             "recsheet" -> vm.openRecord(u.getQueryParameter("who") == "friend")
             "where" -> Core.speakWhereAmI()
             "live" -> vm.followFriend(u.toString())
