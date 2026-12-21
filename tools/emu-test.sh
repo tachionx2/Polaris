@@ -106,6 +106,7 @@ while read -u 3 la lo el; do
   fix $la $lo $el; sleep 2; n=$((n+1))
   [ $n -eq 20 ] && deep "polaris://lap"
   [ $n -eq 30 ] && shot 12_recording_map
+  if [ $n -eq 40 ]; then adb shell input keyevent 26 < /dev/null; sleep 3; adb shell input keyevent 26 < /dev/null; sleep 3; shot 12b_lockscreen; fi
 done 3< /tmp/circuit.txt
 sleep 4
 deep "polaris://recsheet"; sleep 3
