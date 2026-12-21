@@ -39,7 +39,7 @@ sleep 25; fix 45.0705 7.6870; sleep 8
 shot 01_map
 
 # 1) Posizione in tempo reale: avvio e lettura del link
-deep "polaris://share?min=15"; sleep 6
+deep "polaris://share?min=15\&fast=1"; sleep 6
 fix 45.0708 7.6875; sleep 10; fix 45.0712 7.6880; sleep 10
 shot 02_share_sheet
 adb logcat -d | grep -o 'live link=[^ ]*' | tail -1 | cut -d= -f2- > $OUT/live_link.txt
@@ -75,6 +75,43 @@ shot 08_plan
 deep "polaris://zoom?z=11"; sleep 5
 shot 09_plan_zoom11
 deep "polaris://end"; sleep 2
+
+# 3b) Registrazione: me stesso (automatica) + l'amico seguito (motocross, traguardo automatico)
+deep "polaris://recsheet"; sleep 4
+shot 11_record_sheet
+tapText "Avvia registrazione"; sleep 3
+deep "polaris://rec?who=friend\&sport=motocross\&gate=1"; sleep 3
+adb shell input keyevent 4; sleep 1
+# due giri di un circuito di ~150 m di raggio, un punto ogni 2 s
+python3 - > /tmp/circuit.txt <<'PY'
+import math
+clat, clon, R = 45.0712, 7.6880 + 150/78700, 150.0
+for lap in range(2):
+    for i in range(36):
+        a = math.pi + 2*math.pi*i/36
+        print("%.6f %.6f %d" % (clat + R*math.sin(a)/111320, clon + R*math.cos(a)/78700, 240 + int(10*math.sin(a))))
+print("%.6f %.6f 240" % (clat, clon - R/78700))
+PY
+n=0
+while read la lo el; do
+  fix $la $lo $el; sleep 2; n=$((n+1))
+  [ $n -eq 20 ] && deep "polaris://lap"
+  [ $n -eq 30 ] && shot 12_recording_map
+done < /tmp/circuit.txt
+sleep 4
+deep "polaris://recsheet"; sleep 3
+shot 13_record_live
+deep "polaris://recstop?who=friend"; sleep 5
+shot 14_track_friend
+adb shell input swipe 540 1900 540 700 500; sleep 2
+shot 14b_track_friend_laps
+adb shell input swipe 540 1900 540 600 500; sleep 2
+shot 14c_track_friend_zones
+adb shell input keyevent 4; sleep 2
+deep "polaris://recstop"; sleep 5
+shot 15_track_self
+adb shell input keyevent 4; sleep 3
+shot 16_speed_map
 
 # 4) Avvio navigazione col pulsante (l'emulatore va spesso in crash grafico qui: ultimo passo)
 deep "polaris://navigate?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova"; sleep 18
