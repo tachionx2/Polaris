@@ -46,6 +46,7 @@ object OfflineData {
     private lateinit var root: File
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = HashMap<String, Job>()
+    private val autoRetries = HashMap<String, Int>()
     private val _status = MutableStateFlow<Map<String, DataStatus>>(emptyMap())
     val status: StateFlow<Map<String, DataStatus>> = _status
 
@@ -140,7 +141,7 @@ object OfflineData {
     }
 
     /** Riprende un download interrotto (stessi parametri salvati). */
-    fun retry(pack: String) = start(pack)
+    fun retry(pack: String) { autoRetries.remove(pack); start(pack) }
 
     private fun start(pack: String) {
         val d = dir(pack)
@@ -183,8 +184,18 @@ object OfflineData {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                set(pack) { it.copy(running = false, error = (e.message ?: e.javaClass.simpleName).take(120)) }
+                val tries = (autoRetries[pack] ?: 0) + 1
+                autoRetries[pack] = tries
+                val again = tries <= 4
+                set(pack) { it.copy(running = false, error = tr("server non raggiungibile", "server unreachable") +
+                    if (again) tr(" · riprovo da solo tra ${5 * tries} min", " · retrying in ${5 * tries} min") else "") }
                 android.util.Log.w("POLAPP", "offline data error $pack: $e")
+                // nuovo tentativo automatico (i server pubblici a volte sono saturi), con attese crescenti
+                if (again) scope.launch {
+                    delay(5 * 60_000L * tries)
+                    while (!Http.online()) delay(30_000)
+                    if (_status.value[pack]?.done != true && _status.value[pack]?.running != true && dir(pack).exists()) start(pack)
+                }
             }
         }
     }
