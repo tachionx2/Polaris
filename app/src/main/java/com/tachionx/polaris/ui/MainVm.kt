@@ -225,7 +225,17 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 nav.active || target == SearchFor.STOP -> {
                     Core.voice.say(tr("Aggiungo la tappa: $name", "Adding stop: $name"), urgent = true)
                     sheet.value = Sheet.NONE
-                    if (nav.active && target == SearchFor.DEST) navigateTo(best) else addDestination(best)
+                    when {
+                        nav.active && target == SearchFor.DEST -> navigateTo(best)
+                        nav.active -> addDestination(best)
+                        // tappa intermedia: prima della destinazione già scelta
+                        destinations.value.isNotEmpty() && destinations.value.size < 25 -> {
+                            val d = destinations.value
+                            destinations.value = d.dropLast(1) + Stop(best.ll, best.title) + d.last()
+                            planRoute()
+                        }
+                        else -> addDestination(best)
+                    }
                 }
                 else -> { Core.voice.say(tr("Calcolo il percorso per $name", "Routing to $name"), urgent = true); sheet.value = Sheet.NONE; navigateTo(best) }
             }
