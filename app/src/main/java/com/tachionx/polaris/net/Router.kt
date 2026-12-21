@@ -138,6 +138,9 @@ object Router {
         }?.let { return listOf(it) }
         if (com.tachionx.polaris.offline.OfflineRouter.available(stops))
             throw IOException(com.tachionx.polaris.data.tr("Senza rete: nessun collegamento stradale trovato nella mappa offline", "Offline: no road connection found in the offline map"))
+        if (!Http.online()) throw IOException(com.tachionx.polaris.data.tr(
+            "senza rete. Per calcolare percorsi senza internet scarica prima la mappa offline della zona (Tracce → Mappe offline).",
+            "no network. To route without internet, first download an offline map of the area (Tracks → Offline maps)."))
         throw IOException("Percorso non disponibile: ${last?.message ?: "errore"}")
     }
 

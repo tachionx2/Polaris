@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -441,11 +442,13 @@ fun MainScreen(vm: MainVm) {
                 if (mode == Mode.MAP || mode == Mode.NAV) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
                         SpeedWidget(fix?.kmh ?: 0f, road?.limit, road?.inferred == true, over, p.knots || p.vehicle == Vehicle.BOAT) { vm.open(Sheet.DASH) }
-                        Spacer(Modifier.weight(1f))
-                        if (recording) RecordingChip { vm.openRecord() }
+                        // le registrazioni occupano lo spazio libero senza mai schiacciare il pulsante SOS
+                        Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.BottomEnd) {
+                            if (recording) RecordingChip { vm.openRecord() }
+                        }
                         Spacer(Modifier.width(10.dp))
                         Box(
-                            Modifier.size(54.dp).clip(CircleShape).background(pal.danger)
+                            Modifier.requiredSize(54.dp).clip(CircleShape).background(pal.danger)
                                 .combinedClickable(
                                     onClick = { Core.toast(tr("Tieni premuto per l'SOS", "Long-press for SOS")) },
                                     onLongClick = { Core.voice.vibrate(); vm.open(Sheet.SOS) },
@@ -677,7 +680,7 @@ private fun RecordingChip(onClick: () -> Unit) {
                 Spacer(Modifier.width(6.dp))
                 Text((if (r.isMe) "" else (r.subject?.take(8) ?: "") + " · ") + if (live.paused) tr("Pausa", "Paused")
                     else chrono(r.activeMs(now), tenths = false) + " · " + preciseDist(live.distanceM),
-                    color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
