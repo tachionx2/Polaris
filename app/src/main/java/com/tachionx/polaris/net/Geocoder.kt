@@ -38,7 +38,9 @@ object Geocoder {
         // senza rete: ricerca nelle mappe offline scaricate
         if (!Http.online()) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.tachionx.polaris.offline.OfflineSearch.search(q, near) }
             .let { if (it.isNotEmpty()) return it }
-        val json = try { JSONObject(Http.get(url)) } catch (e: Exception) {
+        val json = try { JSONObject(Http.get(url, fast = true)) } catch (e: Exception) {
+            // Photon non risponde: Nominatim (stessi dati OSM, aggiornati ogni giorno), poi le mappe offline
+            runCatching { nominatim(q, near) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
             val off = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.tachionx.polaris.offline.OfflineSearch.search(q, near) }
             if (off.isNotEmpty() || com.tachionx.polaris.offline.OfflineData.readyPacks().isNotEmpty()) return off
             throw e
@@ -56,7 +58,45 @@ object Geocoder {
             val ll = LL(c.getDouble(1), c.getDouble(0))
             out.add(Place(name.ifBlank { street }, detail, ll, p.optString("osm_value")))
         }
-        return out.distinctBy { it.title + "|" + it.detail }
+        var res = out.distinctBy { it.title + "|" + it.detail }
+        // indirizzo con numero civico che Photon non conosce (o nessun risultato): completa con Nominatim
+        val number = Regex("\\b(\\d+[a-zA-Z]?)\\b").findAll(q).map { it.value }.lastOrNull()
+        val missing = res.isEmpty() || (number != null && res.none { (it.name + " " + it.detail).contains(Regex("\\b" + Regex.escape(number) + "\\b")) })
+        if (missing) runCatching { nominatim(q, near) }.getOrNull()?.let { nom ->
+            res = (nom + res).distinctBy { it.title.lowercase() + "|" + (it.ll.lat * 2000).toInt() + "|" + (it.ll.lon * 2000).toInt() }
+        }
+        return res
+    }
+
+    private var lastNominatim = 0L
+    private val nomCache = object : LinkedHashMap<String, List<Place>>(32, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, List<Place>>?) = size > 40
+    }
+
+    /** Nominatim (OSM): più aggiornato di Photon sugli indirizzi; max 1 richiesta al secondo, con cache. */
+    private suspend fun nominatim(q: String, near: LL?): List<Place> {
+        val key = q.lowercase().trim()
+        synchronized(nomCache) { nomCache[key] }?.let { return it }
+        val wait = 1_100 - (System.currentTimeMillis() - lastNominatim)
+        if (wait > 0) kotlinx.coroutines.delay(wait)
+        lastNominatim = System.currentTimeMillis()
+        val box = near?.let { String.format(Locale.US, "&viewbox=%.4f,%.4f,%.4f,%.4f", it.lon - 1.5, it.lat + 1.0, it.lon + 1.5, it.lat - 1.0) } ?: ""
+        val lang = if (com.tachionx.polaris.data.Lang.english) "en" else "it"
+        val url = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=$lang&q=${Http.enc(q)}$box"
+        val arr = org.json.JSONArray(Http.get(url, fast = true))
+        val out = ArrayList<Place>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val a = o.optJSONObject("address") ?: JSONObject()
+            val road = listOf(a.optString("road", a.optString("pedestrian", a.optString("footway"))), a.optString("house_number")).filter { it.isNotBlank() }.joinToString(" ")
+            val city = a.optString("city", a.optString("town", a.optString("village", a.optString("hamlet", a.optString("municipality")))))
+            val name = o.optString("name").ifBlank { road.ifBlank { o.optString("display_name").substringBefore(",") } }
+            val detail = listOf(if (road != name) road else "", a.optString("postcode"), city, a.optString("county"), a.optString("country"))
+                .filter { it.isNotBlank() }.distinct().joinToString(", ")
+            out.add(Place(name, detail, LL(o.getString("lat").toDouble(), o.getString("lon").toDouble()), o.optString("type")))
+        }
+        synchronized(nomCache) { nomCache[key] = out }
+        return out
     }
 
     /** Accetta "45.07, 7.68" oppure "45.07 7.68". */

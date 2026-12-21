@@ -405,6 +405,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         waitingForFix = false
         mode.value = Mode.PREVIEW
         sheet.value = Sheet.NONE
+        selected.value = null
         routing.value = true
         routeError.value = null
         viewModelScope.launch {
@@ -414,12 +415,37 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 android.util.Log.i("POLAPP", "route ok n=${rs.size} label=${rs.first().label} km=${rs.first().lengthM / 1000} mans=${rs.first().maneuvers.size}")
                 routes.value = rs
                 routeIndex.value = 0
-                showPreview()
+                routeRetries = 0
+                if (mode.value == Mode.PREVIEW) showPreview()
                 computeCost(rs.first())
-            }.onFailure {
+            }.onFailure { e ->
                 routes.value = emptyList()
-                routeError.value = tr("Impossibile calcolare il percorso. ", "Could not compute route. ") + (it.message ?: "")
+                android.util.Log.w("POLAPP", "route error: $e")
+                // messaggio chiaro: telefono senza internet, oppure server momentaneamente irraggiungibili (riprovo da solo)
+                val net = com.tachionx.polaris.net.Http.reachable()
+                routeError.value = when {
+                    !net -> tr("Nessuna connessione a internet (dati mobili, roaming o Wi‑Fi). Il percorso si calcola da solo appena la connessione torna. Senza rete funziona solo nelle zone scaricate offline.",
+                        "No internet connection (mobile data, roaming or Wi‑Fi). The route is computed automatically as soon as it's back. Offline it works only in downloaded areas.")
+                    e.message?.contains("offline", true) == true || e.message?.contains("senza rete", true) == true -> e.message
+                    else -> tr("I server dei percorsi non rispondono in questo momento: riprovo da solo tra pochi secondi.", "Routing servers aren't responding right now: retrying automatically in a few seconds.")
+                }
+                scheduleRouteRetry()
             }
+        }
+    }
+
+    private var routeRetryJob: Job? = null
+    private var routeRetries = 0
+
+    /** Nuovo tentativo automatico (connessione tornata o server di nuovo disponibili), senza perdere destinazioni e tappe. */
+    private fun scheduleRouteRetry() {
+        routeRetryJob?.cancel()
+        if (routeRetries >= 8) return
+        routeRetries++
+        routeRetryJob = viewModelScope.launch {
+            delay(if (com.tachionx.polaris.net.Http.online()) 12_000L else 4_000L)
+            while (!com.tachionx.polaris.net.Http.online()) delay(3_000)
+            if ((mode.value == Mode.PREVIEW || mode.value == Mode.MAP) && routes.value.isEmpty() && destinations.value.isNotEmpty() && routeError.value != null) planRoute()
         }
     }
 
@@ -455,7 +481,25 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Indietro dall'anteprima: si torna alla mappa SENZA perdere destinazioni, tappe e percorso (si riapre dal riquadro). */
+    fun minimizePreview() {
+        if (mode.value != Mode.PREVIEW) return
+        mode.value = Mode.MAP
+        followUser.value = false
+    }
+
+    fun reopenPreview() {
+        mode.value = Mode.PREVIEW
+        if (routes.value.isNotEmpty()) showPreview() else planRoute()
+    }
+
+    /** Luogo aperto e poi chiuso per sbaglio: si riapre dal riquadro in basso o toccando il segnaposto. */
+    fun reopenSelected() { if (selected.value != null) sheet.value = Sheet.PLACE }
+
+    fun dismissSelected() { selected.value = null; map?.setMarker(null) }
+
     fun cancelPreview() {
+        routeRetryJob?.cancel(); routeRetries = 0
         restoreVehicleAfterWalk()
         mode.value = Mode.MAP
         routes.value = emptyList()

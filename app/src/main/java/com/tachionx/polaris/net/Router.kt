@@ -118,7 +118,7 @@ object Router {
         var last: Exception? = null
         for (s in SERVERS) {
             try {
-                val text = Http.postJson(s, req.toString())
+                val text = Http.postJson(s, req.toString(), fast = true)
                 val root = JSONObject(text)
                 val routes = ArrayList<Route>()
                 routes.add(parseTrip(root.getJSONObject("trip"), com.tachionx.polaris.data.tr("Consigliato", "Recommended")))
@@ -132,6 +132,8 @@ object Router {
                 last = e
             }
         }
+        // server di riserva (OSRM, FOSSGIS) se Valhalla non risponde
+        if (Http.online()) runCatching { return Osrm.route(stops, p, vehicle, alternates) }.onFailure { last = it as? Exception ?: last }
         // senza rete (o server non raggiungibili): calcolo sul telefono con le mappe offline scaricate
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             runCatching { com.tachionx.polaris.offline.OfflineRouter.route(stops, p, vehicle) }.getOrNull()

@@ -87,6 +87,11 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                         else if (vm.planSelected.value != null) vm.planSelect(null)
                         else vm.planTap(ll)
                     }
+                    // tocco sul segnaposto del luogo scelto: riapre la sua scheda
+                    vm.selected.value?.let { s ->
+                        val sp = map.projection.toScreenLocation(LatLng(s.ll.lat, s.ll.lon))
+                        Math.hypot((sp.x - pt.x).toDouble(), (sp.y - (pt.y + 30)).toDouble()) < 90
+                    } == true -> vm.reopenSelected()
                     map.queryRenderedFeatures(pt, "parking-s").isNotEmpty() -> vm.showParking()
                     map.queryRenderedFeatures(pt, "myplaces-c").isNotEmpty() -> {
                         com.tachionx.polaris.data.MyPlaces.all.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { m -> vm.showPlace(m.toPlace()) }

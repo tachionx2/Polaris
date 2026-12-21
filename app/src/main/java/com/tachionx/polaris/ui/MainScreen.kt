@@ -224,6 +224,18 @@ fun MainScreen(vm: MainVm) {
         }
     }
     val returnOffer by vm.returnOffer.collectAsState()
+    val selectedPlace by vm.selected.collectAsState()
+    val pendingDests by vm.destinations.collectAsState()
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    // Indietro non chiude mai l'app perdendo il lavoro: chiude il mirino, riduce l'anteprima, poi manda l'app in secondo piano
+    androidx.activity.compose.BackHandler(enabled = sheet == Sheet.NONE) {
+        when {
+            vm.pick.value != null -> vm.cancelPick()
+            mode == Mode.PREVIEW -> vm.minimizePreview()
+            mode == Mode.MAP && selectedPlace != null -> vm.dismissSelected()
+            else -> activity?.moveTaskToBack(true)
+        }
+    }
 
     PolarisTheme(pal) {
         if (mode == Mode.HUD) {
@@ -281,6 +293,34 @@ fun MainScreen(vm: MainVm) {
                     else -> {}
                 }
                 CameraBanner(camAlert, Modifier.padding(top = 8.dp))
+                // percorso preparato e lasciato a metà (indietro o tocco sulla mappa): si riprende da qui
+                if (mode == Mode.MAP && !nav.active && pendingDests.isNotEmpty()) {
+                    Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.reopenPreview() }
+                        .padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("🧭", fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Percorso in preparazione", "Route in progress"), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(tr("verso ", "to ") + pendingDests.last().name + if (pendingDests.size > 1) " · ${pendingDests.size - 1} " + tr("tappe", "stops") else "",
+                                color = pal.textDim, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        Text(tr("Apri", "Open"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
+                        Icon(Icons.Filled.Close, null, tint = pal.textDim, modifier = Modifier.clickable { vm.cancelPreview() })
+                    }
+                }
+                // luogo scelto e scheda chiusa per sbaglio: resta qui, con Naviga a portata
+                selectedPlace?.takeIf { mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isEmpty() }?.let { sp ->
+                    Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.reopenSelected() }
+                        .padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("📍", fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(sp.title, color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text(tr("Naviga", "Go"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.navigateTo(sp) }.padding(8.dp))
+                        Icon(Icons.Filled.Close, null, tint = pal.textDim, modifier = Modifier.clickable { vm.dismissSelected() })
+                    }
+                }
                 returnOffer?.takeIf { mode == Mode.MAP && !nav.active }?.let { rt ->
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically) {
