@@ -216,6 +216,8 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.i("POLAPP", "reverse -> " + w.map { it.road + ", " + it.municipality }.getOrElse { "ERR " + it.message })
             }
             "fitness" -> vm.open(com.tachionx.polaris.ui.Sheet.FITNESS)
+            // test: lettura simulata del contapassi (gli emulatori non hanno il sensore)
+            "steps" -> u.getQueryParameter("v")?.toLongOrNull()?.let { com.tachionx.polaris.fitness.Steps.onCounter(it); com.tachionx.polaris.fitness.Steps.checkGoals(this) }
             "recsheet" -> vm.openRecord(u.getQueryParameter("who") == "friend")
             "where" -> Core.speakWhereAmI()
             "live" -> vm.followFriend(u.toString())

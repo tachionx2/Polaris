@@ -140,6 +140,21 @@ shot 18_offline_route
 adb shell svc wifi enable; adb shell svc data enable; sleep 6
 deep "polaris://end"; sleep 2
 
+# 3d) Fitness facoltativo
+adb shell pm grant $PKG android.permission.ACTIVITY_RECOGNITION || true
+deep "polaris://fitness"; sleep 4
+shot 19_fitness_off
+tapText "Attiva fitness"; sleep 4
+deep "polaris://steps?v=1000"; sleep 2; deep "polaris://steps?v=4200"; sleep 2; deep "polaris://steps?v=9800"; sleep 3
+adb shell input keyevent 4; sleep 1
+deep "polaris://fitness"; sleep 4
+shot 20_fitness_day
+tapText "Settimana"; sleep 3
+shot 21_fitness_week
+adb shell input swipe 540 1900 540 700 400; sleep 2
+shot 22_fitness_more
+adb shell input keyevent 4; sleep 2
+
 # 4) Avvio navigazione col pulsante (l'emulatore va spesso in crash grafico qui: ultimo passo)
 deep "polaris://navigate?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova"; sleep 18
 tapText "Avvia"; sleep 8
