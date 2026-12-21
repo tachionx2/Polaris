@@ -35,7 +35,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 enum class Mode { MAP, PREVIEW, NAV, PLAN, HUD }
-enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP, SHARE }
+enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP, SHARE, RECORD }
 enum class PickTarget { ORIGIN, DEST, STOP, PIN, PARKING }
 /** Cosa sta cercando l'utente nella scheda di ricerca. */
 enum class SearchFor { DEST, ORIGIN, STOP }
@@ -406,7 +406,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun maybeStopService() {
-        if (!Core.nav.state.value.active && !Core.recorder.recording.value && Core.follow.value == null && Core.anchor.value == null &&
+        if (!Core.nav.state.value.active && !Core.recorder.anyActive && Core.follow.value == null && Core.anchor.value == null &&
             com.tachionx.polaris.net.LiveShare.session.value == null)
             TripService.stop(getApplication())
     }
@@ -497,30 +497,103 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------ REGISTRAZIONE ------------------------------
 
-    fun toggleRecording() {
-        val rec = Core.recorder
-        if (!rec.recording.value) {
-            rec.startRecording()
-            TripService.start(getApplication())
-            Core.toast(tr("Registrazione avviata", "Recording started"))
-        } else {
-            val pts = rec.stopRecording()
-            map?.setRecorded(emptyList())
-            if (pts.size >= 2) {
-                val name = tr("Viaggio del ", "Trip on ") + SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.ITALY).format(Date(rec.recordStart))
-                val p = settings.value
-                val km = Geo.pathLength(pts.map { it.ll }) / 1000
-                val t = Track("r${System.currentTimeMillis()}", name, TrackKind.RECORDED, p.vehicle.name, rec.recordStart, pts,
-                    fuelLiters = if (p.vehicle in listOf(Vehicle.CAR, Vehicle.MOTO, Vehicle.OFFROAD)) km * p.consumption / 100 else null)
-                viewModelScope.launch {
-                    Core.store.save(t)
-                    selectedTrack.value = t
-                    loadProfile(t)
-                    sheet.value = Sheet.TRACK
-                }
-            } else Core.toast(tr("Traccia troppo corta, non salvata", "Track too short, not saved"))
-            maybeStopService()
+    /** Chi si vuole registrare nella scheda Registra: false = me, true = l'amico seguito. */
+    val recForFriend = MutableStateFlow(false)
+
+    fun openRecord(friend: Boolean = false) {
+        recForFriend.value = friend && com.tachionx.polaris.net.LiveShare.following.value
+        sheet.value = Sheet.RECORD
+    }
+
+    /** Sport proposto: l'ultimo usato, altrimenti "Automatica" (si riconosce a fine registrazione). */
+    fun recActivity(): com.tachionx.polaris.track.Sport =
+        com.tachionx.polaris.track.Sports.of(settings.value.recActivity) ?: com.tachionx.polaris.track.Sports.AUTO
+
+    /** Registra me stesso con l'attività scelta. */
+    fun startRecSelf(act: com.tachionx.polaris.track.Sport = recActivity(), gate: Boolean = settings.value.recGate) {
+        if (Core.recorder.self.value != null) return
+        settings.update { it.copy(recActivity = act.id, recGate = gate) }
+        val here = Core.location.fix.value?.ll
+        if (here == null && !gpsEnabled.value) gpsPrompt.value = gpsPrompt.value + 1
+        Core.recorder.startSelf(act, gate, here)
+        TripService.start(getApplication())
+        Core.voice.vibrate()
+        Core.toast(tr("Registrazione avviata: ", "Recording: ") + act.label)
+        android.util.Log.i("POLAPP", "rec self start ${act.id} gate=$gate")
+    }
+
+    /** Registra l'amico che mi condivide la posizione in tempo reale (es. l'allenatore registra il pilota). */
+    fun startRecFriend(act: com.tachionx.polaris.track.Sport = recActivity(), gate: Boolean = settings.value.recGate) {
+        if (Core.recorder.friend.value != null) return
+        val fr = com.tachionx.polaris.net.LiveShare.friend.value
+        if (!com.tachionx.polaris.net.LiveShare.following.value) {
+            Core.toast(tr("Apri prima il link di posizione live del tuo amico", "Open your friend's live location link first")); return
         }
+        settings.update { it.copy(recActivity = act.id, recGate = gate) }
+        val at = fr?.takeIf { it.active && it.ll.lat != 0.0 }?.let {
+            com.tachionx.polaris.track.LivePoint(it.ll, it.time, (it.speedKmh / 3.6).toFloat(), it.alt, it.accuracy.toFloat())
+        }
+        Core.recorder.startFriend(fr?.name ?: tr("Amico", "Friend"), act, gate, at)
+        TripService.start(getApplication())
+        Core.voice.vibrate()
+        Core.toast(tr("Registro ", "Recording ") + (fr?.name ?: tr("l'amico", "your friend")))
+        android.util.Log.i("POLAPP", "rec friend start ${act.id} gate=$gate")
+    }
+
+    fun lap(r: com.tachionx.polaris.track.RecSession) {
+        r.lap()
+        Core.voice.vibrate()
+        val laps = r.live.value.laps
+        val prev = if (laps.size >= 2) laps[laps.size - 2] else r.startedAt
+        Core.toast(tr("Giro ", "Lap ") + laps.size + " · " + com.tachionx.polaris.track.Analysis.fmtLap((laps.last() - prev) / 1000.0))
+    }
+
+    /** Ferma e salva. */
+    fun stopRec(r: com.tachionx.polaris.track.RecSession) {
+        Core.recorder.stop(r)
+        val ended = System.currentTimeMillis()
+        val p = settings.value
+        val t0 = r.toTrack(Core.recName(r), p.vehicle.name, ended)
+        Core.store.deleteDraft(r.id)
+        if (r.isMe) map?.setRecorded(emptyList()) else map?.setFriendTrack(emptyList())
+        maybeStopService()
+        android.util.Log.i("POLAPP", "rec stop ${r.id} pts=${t0.points.size} laps=${t0.laps.size}")
+        if (t0.points.size < 2) { Core.toast(tr("Traccia troppo corta, non salvata", "Track too short, not saved")); return }
+        val km = Geo.pathLength(t0.lls) / 1000
+        // "Automatica": riconosce lo sport (modificabile dalla scheda della traccia)
+        val t1 = if (r.sport.id == com.tachionx.polaris.track.Sports.AUTO.id) {
+            val st = com.tachionx.polaris.track.Analysis(t0).stats
+            val sp = com.tachionx.polaris.track.Sports.detect(st, st.elapsedS)
+            Core.toast(tr("Riconosciuta: ", "Detected: ") + sp.emoji + " " + sp.label + tr(" · puoi cambiarla", " · you can change it"))
+            t0.copy(activity = sp.id, name = Core.recName(r).replaceFirst(r.sport.label, sp.label))
+        } else t0
+        val motor = r.isMe && t1.act in listOf(com.tachionx.polaris.track.Activity.CAR, com.tachionx.polaris.track.Activity.MOTO)
+        val t = if (motor) t1.copy(fuelLiters = km * p.consumption / 100) else t1
+        viewModelScope.launch {
+            Core.store.save(t)
+            selectedTrack.value = t
+            loadProfile(t)
+            showTrack(t)
+            sheet.value = Sheet.TRACK
+        }
+    }
+
+    /** Cambia lo sport di una traccia: statistiche, parziali e colori si ricalcolano col nuovo profilo. */
+    fun changeSport(t: Track, sp: com.tachionx.polaris.track.Sport) {
+        val old = t.sport
+        val name = if (old != null && t.name.startsWith(old.label)) t.name.replaceFirst(old.label, sp.label) else t.name
+        val n = t.copy(activity = sp.id, name = name)
+        viewModelScope.launch {
+            Core.store.save(n)
+            selectedTrack.value = n
+            if (shownTrack.value?.id == n.id) showTrack(n)
+        }
+    }
+
+    /** Pulsante rapido (scheda viaggio, link): avvia/ferma la registrazione di me stesso. */
+    fun toggleRecording() {
+        val r = Core.recorder.self.value
+        if (r == null) startRecSelf() else stopRec(r)
     }
 
     // ------------------------------ TRACCE ------------------------------
@@ -576,7 +649,15 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun showTrack(t: Track?) {
         shownTrack.value = t
-        map?.setFollow(t?.lls ?: emptyList())
+        val a = t?.takeIf { it.points.size >= 2 }?.let { com.tachionx.polaris.track.Analysis.of(it) }
+        val buckets = a?.speedBuckets()
+        if (t != null && a != null && buckets != null) {
+            map?.setFollow(emptyList())
+            map?.setSpeedTrack(t.lls, buckets, t.segStarts.toSet(), a.stats.maxIndex.takeIf { it >= 0 }?.let { t.points[it].ll })
+        } else {
+            map?.setSpeedTrack(emptyList(), IntArray(0), emptySet(), null)
+            map?.setFollow(t?.lls ?: emptyList())
+        }
         map?.setStops(t?.waypoints?.map { it.ll } ?: emptyList())
         if (t != null) { followUser.value = false; map?.fit(t.lls.ifEmpty { t.waypoints.map { it.ll } }, bottomPx = 300) }
     }
@@ -833,7 +914,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             if (!gpsEnabled.value) gpsPrompt.value = gpsPrompt.value + 1
             return null
         }
-        val s = com.tachionx.polaris.net.LiveShare.start(minutes, untilArrival) { Core.liveSnapshot() }
+        val s = com.tachionx.polaris.net.LiveShare.start(minutes, untilArrival, settings.value.shareFast) { Core.liveSnapshot() }
         TripService.start(getApplication())
         return s
     }

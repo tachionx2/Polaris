@@ -26,22 +26,56 @@ class TrackStore(private val ctx: Context) {
     private val _all = MutableStateFlow<List<Track>>(emptyList())
     val all: StateFlow<List<Track>> = _all
 
+    /** Bozze delle registrazioni in corso: sopravvivono a chiusure forzate e vengono recuperate. */
+    private val draftDir = File(ctx.filesDir, "rec").apply { mkdirs() }
+
+    private fun readTrack(f: File): Track? = runCatching {
+        val text = if (f.name.endsWith(".pt")) java.util.zip.GZIPInputStream(f.inputStream()).use { String(it.readBytes(), Charsets.UTF_8) } else f.readText()
+        Track.fromJson(JSONObject(text))
+    }.getOrNull()
+
+    /** Formato interno compatto: JSON v2 (delta interi) compresso gzip, ~10 volte più piccolo del GPX. */
+    private fun writeTrack(t: Track, f: File) {
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        java.util.zip.GZIPOutputStream(tmp.outputStream()).use { it.write(t.toJson(compact = true).toString().toByteArray()) }
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    }
+
     suspend fun reload() = withContext(Dispatchers.IO) {
-        _all.value = dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty()
-            .mapNotNull { f -> runCatching { Track.fromJson(JSONObject(f.readText())) }.getOrNull() }
+        _all.value = dir.listFiles { f -> f.name.endsWith(".json") || f.name.endsWith(".pt") }.orEmpty()
+            .mapNotNull { f -> readTrack(f) }
+            .distinctBy { it.id }
             .sortedByDescending { it.created }
     }
 
     suspend fun save(t: Track) = withContext(Dispatchers.IO) {
-        val f = File(dir, "${t.id}.json")
-        val tmp = File(dir, "${t.id}.json.tmp")
-        tmp.writeText(t.toJson().toString())
-        tmp.renameTo(f)
+        writeTrack(t, File(dir, "${t.id}.pt"))
+        File(dir, "${t.id}.json").delete()
         reload()
+    }
+
+    fun saveDraft(t: Track) = runCatching { writeTrack(t, File(draftDir, "${t.id}.pt")) }
+    fun deleteDraft(id: String) { File(draftDir, "$id.pt").delete() }
+
+    /** Registrazioni interrotte (app chiusa dal sistema): le salva nell'archivio. Restituisce quante. */
+    suspend fun recoverDrafts(activeIds: Set<String>): Int = withContext(Dispatchers.IO) {
+        var n = 0
+        draftDir.listFiles { f -> f.name.endsWith(".pt") }.orEmpty().forEach { f ->
+            val t = readTrack(f)
+            if (t != null && t.id in activeIds) return@forEach
+            if (t != null && t.points.size >= 2) {
+                writeTrack(t.copy(name = t.name + " · " + com.tachionx.polaris.data.tr("recuperata", "recovered")), File(dir, "${t.id}.pt"))
+                n++
+            }
+            f.delete()
+        }
+        if (n > 0) reload()
+        n
     }
 
     suspend fun delete(t: Track) = withContext(Dispatchers.IO) {
         File(dir, "${t.id}.json").delete()
+        File(dir, "${t.id}.pt").delete()
         t.waypoints.mapNotNull { it.photo }.forEach { File(photoDir, it).delete() }
         reload()
     }
@@ -67,7 +101,7 @@ class TrackStore(private val ctx: Context) {
 
     fun toGpx(t: Track): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        append("<gpx version=\"1.1\" creator=\"Polaris\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        append("<gpx version=\"1.1\" creator=\"Polaris\" xmlns=\"http://www.topografix.com/GPX/1/1\" xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v2\">\n")
         append("  <metadata><name>${esc(t.name)}</name><time>${iso(t.created)}</time></metadata>\n")
         for (w in t.waypoints) {
             append("  <wpt lat=\"${w.lat}\" lon=\"${w.lon}\"><name>${esc(w.name)}</name>")
@@ -79,11 +113,23 @@ class TrackStore(private val ctx: Context) {
             for (w in t.waypoints) append("    <rtept lat=\"${w.lat}\" lon=\"${w.lon}\"><name>${esc(w.name)}</name></rtept>\n")
             append("  </rte>\n")
         } else {
-            append("  <trk><name>${esc(t.name)}</name><trkseg>\n")
-            for (p in t.points) {
+            val gpxType = when (t.act) {
+                Activity.WALK, Activity.NORDIC -> "walking"; Activity.HIKE -> "hiking"
+                Activity.JOG, Activity.RUN -> "running"; Activity.SKI_XC -> "cross_country_skiing"; Activity.SKI -> "alpine_skiing"
+                Activity.BIKE -> "cycling"; Activity.MTB -> "mountain_biking"; Activity.MOTOCROSS, Activity.MOTO -> "motorcycling"
+                Activity.CAR -> "driving"; Activity.BOAT -> "boating"; Activity.PADDLE -> "kayaking"; Activity.HORSE -> "horseback_riding"
+                Activity.CLIMB -> "rock_climbing"; Activity.AUTO, null -> null
+            }
+            append("  <trk><name>${esc(t.name)}</name>")
+            gpxType?.let { append("<type>$it</type>") }
+            append("<trkseg>\n")
+            val breaks = t.segStarts.toSet()
+            t.points.forEachIndexed { i, p ->
+                if (i in breaks && i > 0) append("  </trkseg><trkseg>\n")
                 append("    <trkpt lat=\"${p.lat}\" lon=\"${p.lon}\">")
                 p.ele?.let { append("<ele>${String.format(Locale.US, "%.1f", it)}</ele>") }
                 p.time?.let { append("<time>${iso(it)}</time>") }
+                p.speed?.let { append("<extensions><gpxtpx:TrackPointExtension><gpxtpx:speed>${String.format(Locale.US, "%.2f", it)}</gpxtpx:speed></gpxtpx:TrackPointExtension></extensions>") }
                 append("</trkpt>\n")
             }
             append("  </trkseg></trk>\n")
@@ -197,6 +243,8 @@ class TrackStore(private val ctx: Context) {
         var curLon = 0.0
         var curEle: Double? = null
         var curTime: Long? = null
+        var curSpeed: Float? = null
+        var gpxType: String? = null
         var curName = ""
         var curDesc = ""
         var inPoint: String? = null
@@ -209,7 +257,7 @@ class TrackStore(private val ctx: Context) {
                         inPoint = tag
                         curLat = p.getAttributeValue(null, "lat")?.toDoubleOrNull() ?: 0.0
                         curLon = p.getAttributeValue(null, "lon")?.toDoubleOrNull() ?: 0.0
-                        curEle = null; curTime = null; curName = ""; curDesc = ""
+                        curEle = null; curTime = null; curSpeed = null; curName = ""; curDesc = ""
                     }
                 }
                 XmlPullParser.TEXT -> {
@@ -217,6 +265,8 @@ class TrackStore(private val ctx: Context) {
                     if (v.isNotEmpty()) when (tag) {
                         "ele" -> curEle = v.toDoubleOrNull()
                         "time" -> if (inPoint != null) curTime = parseIso(v)
+                        "speed" -> if (inPoint != null) curSpeed = v.toFloatOrNull()
+                        "type" -> if (inPoint == null && gpxType == null) gpxType = v
                         "name" -> if (inPoint != null) curName = v else if (name == null) name = v
                         "desc", "cmt" -> if (inPoint != null) curDesc = v
                     }
@@ -224,7 +274,7 @@ class TrackStore(private val ctx: Context) {
                 XmlPullParser.END_TAG -> {
                     val t = p.name.substringAfter(':')
                     when (t) {
-                        "trkpt" -> pts.add(TrackPoint(curLat, curLon, curEle, curTime))
+                        "trkpt" -> pts.add(TrackPoint(curLat, curLon, curEle, curTime, curSpeed))
                         "rtept" -> rte.add(TrackPoint(curLat, curLon, curEle, curTime)).also {
                             if (curName.isNotBlank()) wps.add(Waypoint(curLat, curLon, curName, curDesc))
                         }
@@ -245,6 +295,12 @@ class TrackStore(private val ctx: Context) {
             created = line.firstOrNull()?.time ?: System.currentTimeMillis(),
             points = line,
             waypoints = wps,
+            activity = when (gpxType?.lowercase()) {
+                "walking" -> "WALK"; "hiking" -> "HIKE"; "running" -> "RUN"; "cross_country_skiing" -> "SKI_XC"
+                "alpine_skiing" -> "SKI"; "cycling", "road_biking" -> "BIKE"; "mountain_biking" -> "MTB"
+                "motorcycling" -> "MOTO"; "driving" -> "CAR"; "boating" -> "boat"; "sailing" -> "sail"
+                "kayaking", "canoeing" -> "kayak"; "swimming" -> "swim"; "horseback_riding" -> "horse"; "rock_climbing" -> "climb"; else -> null
+            },
         )
     }
 

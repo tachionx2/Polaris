@@ -119,7 +119,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         runCatching { unregisterReceiver(providers) }
         // Risparmio batteria: il GPS resta acceso in background solo se serve
-        val busy = Core.nav.state.value.active || Core.recorder.recording.value || Core.follow.value != null || Core.anchor.value != null
+        val busy = Core.nav.state.value.active || Core.recorder.recording.value || Core.follow.value != null || Core.anchor.value != null ||
+            com.tachionx.polaris.net.LiveShare.session.value != null
         if (!busy && !isChangingConfigurations) Core.location.stop()
     }
 
@@ -172,11 +173,23 @@ class MainActivity : ComponentActivity() {
             "hud" -> vm.mode.value = Mode.HUD
             "plan" -> vm.startPlanner()
             "record" -> vm.toggleRecording()
+            // test e scorciatoie: polaris://rec?who=friend&sport=motocross&gate=1 · polaris://lap?who=friend · polaris://recstop?who=friend
+            "rec" -> {
+                val sp = com.tachionx.polaris.track.Sports.of(u.getQueryParameter("sport")) ?: vm.recActivity()
+                val gate = u.getQueryParameter("gate") == "1"
+                if (u.getQueryParameter("who") == "friend") vm.startRecFriend(sp, gate) else vm.startRecSelf(sp, gate)
+            }
+            "lap" -> (if (u.getQueryParameter("who") == "friend") Core.recorder.friend.value else Core.recorder.self.value)?.let { vm.lap(it) }
+            "recstop" -> (if (u.getQueryParameter("who") == "friend") Core.recorder.friend.value else Core.recorder.self.value)?.let { vm.stopRec(it) }
+            "recsheet" -> vm.openRecord(u.getQueryParameter("who") == "friend")
             "where" -> Core.speakWhereAmI()
             "live" -> vm.followFriend(u.toString())
-            "share" -> vm.startLive(u.getQueryParameter("min")?.toIntOrNull(), false)?.let {
-                android.util.Log.i("POLAPP", "live link=${it.link}")
-                vm.openShare(null)
+            "share" -> {
+                if (u.getQueryParameter("fast") == "1") vm.settings.update { it.copy(shareFast = true) }
+                vm.startLive(u.getQueryParameter("min")?.toIntOrNull(), false)?.let {
+                    android.util.Log.i("POLAPP", "live link=${it.link}")
+                    vm.openShare(null)
+                }
             }
             "place" -> {
                 val lat = u.getQueryParameter("lat")?.toDoubleOrNull()

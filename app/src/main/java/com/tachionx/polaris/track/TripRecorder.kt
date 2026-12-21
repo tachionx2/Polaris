@@ -1,6 +1,7 @@
 package com.tachionx.polaris.track
 
 import com.tachionx.polaris.util.Geo
+import com.tachionx.polaris.util.LL
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -30,14 +31,18 @@ data class LiveStats(
 class TripRecorder {
     private val _live = MutableStateFlow(LiveStats())
     val live: StateFlow<LiveStats> = _live
+
+    /** Registrazione di me stesso (GPS di questo telefono). */
+    private val _self = MutableStateFlow<RecSession?>(null)
+    val self: StateFlow<RecSession?> = _self
+    /** Registrazione dell'amico che mi condivide la posizione in tempo reale. */
+    private val _friend = MutableStateFlow<RecSession?>(null)
+    val friend: StateFlow<RecSession?> = _friend
+
     private val _recording = MutableStateFlow(false)
+    /** true se sto registrando me stesso. */
     val recording: StateFlow<Boolean> = _recording
-    private val _points = MutableStateFlow<List<TrackPoint>>(emptyList())
-    val points: StateFlow<List<TrackPoint>> = _points
-    private val _paused = MutableStateFlow(false)
-    val paused: StateFlow<Boolean> = _paused
-    var recordStart = 0L
-        private set
+    val anyActive: Boolean get() = _self.value != null || _friend.value != null
 
     private var last: Fix? = null
     private var lastEleRef: Double? = null
@@ -49,38 +54,42 @@ class TripRecorder {
         lastEleRef = null
     }
 
-    private val buf = ArrayList<TrackPoint>()
-
-    fun startRecording() {
-        buf.clear()
-        _points.value = emptyList()
-        recordStart = System.currentTimeMillis()
-        _paused.value = false
+    fun startSelf(activity: Sport, gate: Boolean, here: LL?): RecSession {
+        val now = System.currentTimeMillis()
+        val r = RecSession("r$now", null, activity, now, if (gate) here else null)
+        // il primo punto subito: parte dal punto in cui si preme Registra
+        last?.takeIf { now - it.time < 10_000 }?.let { f -> r.add(TrackPoint(f.ll.lat, f.ll.lon, f.altitude, now, f.speed), f.accuracy) }
+        _self.value = r
         _recording.value = true
+        return r
     }
 
-    fun togglePause() { _paused.value = !_paused.value }
+    fun startFriend(name: String, activity: Sport, gate: Boolean, at: LivePoint?): RecSession {
+        val now = System.currentTimeMillis()
+        val r = RecSession("f$now", name, activity, now, if (gate) at?.ll else null)
+        at?.let { r.add(TrackPoint(it.ll.lat, it.ll.lon, it.ele, now, it.speedMs), it.accuracy) }
+        _friend.value = r
+        return r
+    }
 
-    fun stopRecording(): List<TrackPoint> {
-        _recording.value = false
-        val p = ArrayList(buf)
-        buf.clear()
-        _points.value = emptyList()
-        return p
+    /** Ferma e restituisce la registrazione (da salvare). */
+    fun stop(r: RecSession): RecSession {
+        if (_self.value === r) { _self.value = null; _recording.value = false }
+        if (_friend.value === r) _friend.value = null
+        return r
+    }
+
+    /** Punti ricevuti dall'amico (in ordine, già deduplicati). */
+    fun onFriendPoints(pts: List<LivePoint>) {
+        val r = _friend.value ?: return
+        for (p in pts) r.add(TrackPoint(p.ll.lat, p.ll.lon, p.ele, p.time, p.speedMs), p.accuracy)
     }
 
     fun onFix(f: Fix) {
         val prev = last
         last = f
+        _self.value?.add(TrackPoint(f.ll.lat, f.ll.lon, f.altitude, f.time, f.speed), f.accuracy)
         if (f.accuracy > 60) return
-        if (_recording.value && !_paused.value) {
-            val lp = buf.lastOrNull()
-            // registra se ci si è mossi abbastanza (risparmia spazio senza perdere dettaglio)
-            if (lp == null || Geo.dist(lp.ll, f.ll) >= 4.0 || (f.time - (lp.time ?: 0)) > 30_000) {
-                buf.add(TrackPoint(f.ll.lat, f.ll.lon, f.altitude, f.time, f.speed))
-                if (buf.size < 50 || buf.size % 3 == 0) _points.value = ArrayList(buf)
-            }
-        }
         if (prev == null) return
         val dt = (f.time - prev.time) / 1000.0
         if (dt <= 0 || dt > 60) return
@@ -118,3 +127,6 @@ class TripRecorder {
         )
     }
 }
+
+/** Posizione puntuale (mia o ricevuta da un amico) da registrare. */
+data class LivePoint(val ll: LL, val time: Long, val speedMs: Float?, val ele: Double?, val accuracy: Float?)

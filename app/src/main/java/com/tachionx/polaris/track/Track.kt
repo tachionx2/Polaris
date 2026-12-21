@@ -1,6 +1,5 @@
 package com.tachionx.polaris.track
 
-import com.tachionx.polaris.util.Geo
 import com.tachionx.polaris.util.LL
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,6 +42,12 @@ data class TrackStats(
     val eleAvg: Double?,
     val ascent: Double,
     val descent: Double,
+    /** Da quando si è premuto Registra a Stop (pause incluse). */
+    val elapsedS: Double = durationS,
+    val pausedS: Double = 0.0,
+    val maxIndex: Int = -1,
+    val descents: Int = 0,
+    val hasTime: Boolean = false,
 )
 
 data class Track(
@@ -55,57 +60,29 @@ data class Track(
     val waypoints: List<Waypoint> = emptyList(),
     val notes: String = "",
     val fuelLiters: Double? = null,
+    /** Attività sportiva (Activity.name) per le registrazioni. */
+    val activity: String? = null,
+    /** Chi è stato registrato: null = io; altrimenti il nome dell'amico seguito in tempo reale. */
+    val subject: String? = null,
+    /** Istanti (ms) dei passaggi al traguardo / giri. */
+    val laps: List<Long> = emptyList(),
+    /** Indici dei punti da cui riparte la traccia dopo una pausa. */
+    val segStarts: List<Int> = emptyList(),
+    val startedAt: Long? = null,
+    val endedAt: Long? = null,
+    val pausedMs: Long = 0,
 ) {
     val lls: List<LL> get() = points.map { it.ll }
+    val act: Activity? get() = Activity.of(activity)
+    val sport: Sport? get() = Sports.of(activity)
+    val icon: String get() = sport?.emoji ?: kind.emoji
 
-    fun stats(): TrackStats {
-        var dist = 0.0
-        var moving = 0.0
-        var maxV = 0.0
-        var minV = Double.MAX_VALUE
-        var asc = 0.0
-        var desc = 0.0
-        val eles = points.mapNotNull { it.ele }
-        // Quota filtrata per non sommare il rumore del GPS
-        var lastEle: Double? = null
-        for (e in eles) {
-            if (lastEle == null) { lastEle = e; continue }
-            val d = e - lastEle
-            if (d > 3) { asc += d; lastEle = e } else if (d < -3) { desc -= d; lastEle = e }
-        }
-        for (i in 1 until points.size) {
-            val a = points[i - 1]
-            val b = points[i]
-            val d = Geo.dist(a.ll, b.ll)
-            dist += d
-            val dt = if (a.time != null && b.time != null) (b.time - a.time) / 1000.0 else 0.0
-            val v = b.speed?.toDouble()?.times(3.6) ?: if (dt > 0) d / dt * 3.6 else 0.0
-            if (v > 2.0 && dt > 0) moving += dt
-            if (v > maxV && v < 400) maxV = v
-            if (v > 2.0 && v < minV) minV = v
-        }
-        val t0 = points.firstOrNull()?.time
-        val t1 = points.lastOrNull()?.time
-        val dur = if (t0 != null && t1 != null) (t1 - t0) / 1000.0 else 0.0
-        return TrackStats(
-            distanceM = dist,
-            durationS = dur,
-            movingS = moving,
-            maxKmh = maxV,
-            minKmh = if (minV == Double.MAX_VALUE) 0.0 else minV,
-            avgKmh = if (dur > 0) dist / dur * 3.6 else 0.0,
-            avgMovingKmh = if (moving > 0) dist / moving * 3.6 else 0.0,
-            eleMax = eles.maxOrNull(),
-            eleMin = eles.minOrNull(),
-            eleAvg = if (eles.isEmpty()) null else eles.average(),
-            ascent = asc,
-            descent = desc,
-        )
-    }
+    fun stats(): TrackStats = Analysis.statsOf(this)
 
-    fun toJson(): JSONObject {
+    /** [compact] = formato interno v2 (delta interi, ~4 volte più piccolo); false = formato v1 leggibile da tutte le versioni. */
+    fun toJson(compact: Boolean = false): JSONObject {
         val pts = JSONArray()
-        for (p in points) {
+        if (!compact) for (p in points) {
             val a = JSONArray().put(p.lat).put(p.lon)
             a.put(p.ele ?: JSONObject.NULL)
             a.put(p.time ?: JSONObject.NULL)
@@ -119,18 +96,64 @@ data class Track(
                     .put("desc", w.desc).put("photo", w.photo ?: JSONObject.NULL).put("emoji", w.emoji)
             )
         }
-        return JSONObject()
+        val o = JSONObject()
             .put("format", "polaris-track")
-            .put("version", 1)
+            .put("version", if (compact) 2 else 1)
             .put("id", id).put("name", name).put("kind", kind.name).put("vehicle", vehicle)
             .put("created", created).put("notes", notes)
             .put("fuelLiters", fuelLiters ?: JSONObject.NULL)
-            .put("points", pts).put("waypoints", wps)
+            .put("waypoints", wps)
+        if (compact) o.put("pz", encode(points)) else o.put("points", pts)
+        activity?.let { o.put("activity", it) }
+        subject?.let { o.put("subject", it) }
+        if (laps.isNotEmpty()) o.put("laps", JSONArray(laps))
+        if (segStarts.isNotEmpty()) o.put("seg", JSONArray(segStarts))
+        startedAt?.let { o.put("startedAt", it) }
+        endedAt?.let { o.put("endedAt", it) }
+        if (pausedMs > 0) o.put("pausedMs", pausedMs)
+        return o
     }
 
     companion object {
+        /** Punti compressi: lat/lon in milionesimi e tempo in ms come differenze, quota in dm, velocità in cm/s. */
+        private fun encode(points: List<TrackPoint>): JSONObject {
+            val la = JSONArray(); val lo = JSONArray(); val ti = JSONArray(); val el = JSONArray(); val sp = JSONArray()
+            var pla = 0L; var plo = 0L; var pti = 0L
+            val allTime = points.all { it.time != null }
+            for (p in points) {
+                val a = Math.round(p.lat * 1e6); val b = Math.round(p.lon * 1e6)
+                la.put(a - pla); lo.put(b - plo); pla = a; plo = b
+                if (allTime) { val t = p.time!!; ti.put(t - pti); pti = t }
+                el.put(p.ele?.let { Math.round(it * 10) } ?: JSONObject.NULL)
+                sp.put(p.speed?.let { Math.round(it * 100.0) } ?: JSONObject.NULL)
+            }
+            val o = JSONObject().put("la", la).put("lo", lo)
+            if (allTime) o.put("ti", ti)
+            if (points.any { it.ele != null }) o.put("el", el)
+            if (points.any { it.speed != null }) o.put("sp", sp)
+            return o
+        }
+
+        private fun decode(z: JSONObject): List<TrackPoint> {
+            val la = z.getJSONArray("la"); val lo = z.getJSONArray("lo")
+            val ti = z.optJSONArray("ti"); val el = z.optJSONArray("el"); val sp = z.optJSONArray("sp")
+            val out = ArrayList<TrackPoint>(la.length())
+            var a = 0L; var b = 0L; var t = 0L
+            for (i in 0 until la.length()) {
+                a += la.getLong(i); b += lo.getLong(i)
+                val time = ti?.let { t += it.getLong(i); t }
+                val ele = el?.let { if (it.isNull(i)) null else it.getLong(i) / 10.0 }
+                val spd = sp?.let { if (it.isNull(i)) null else (it.getLong(i) / 100.0).toFloat() }
+                out.add(TrackPoint(a / 1e6, b / 1e6, ele, time, spd))
+            }
+            return out
+        }
+
+        private fun longs(a: JSONArray?): List<Long> = if (a == null) emptyList() else (0 until a.length()).map { a.getLong(it) }
+
         fun fromJson(o: JSONObject): Track {
             val pts = ArrayList<TrackPoint>()
+            o.optJSONObject("pz")?.let { pts.addAll(decode(it)) }
             val a = o.optJSONArray("points") ?: JSONArray()
             for (i in 0 until a.length()) {
                 val p = a.getJSONArray(i)
@@ -165,6 +188,13 @@ data class Track(
                 waypoints = wps,
                 notes = o.optString("notes"),
                 fuelLiters = if (o.isNull("fuelLiters")) null else o.optDouble("fuelLiters"),
+                activity = o.optString("activity").ifBlank { null },
+                subject = o.optString("subject").ifBlank { null },
+                laps = longs(o.optJSONArray("laps")),
+                segStarts = longs(o.optJSONArray("seg")).map { it.toInt() },
+                startedAt = if (o.has("startedAt")) o.optLong("startedAt") else null,
+                endedAt = if (o.has("endedAt")) o.optLong("endedAt") else null,
+                pausedMs = o.optLong("pausedMs", 0),
             )
         }
     }

@@ -93,7 +93,7 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         st.addImage("camera", cameraBitmap(pal.camera))
         st.addImage("parking", parkingBitmap())
         st.addImage("pin", pinBitmap(pal.route))
-        listOf("alt", "route", "maneuver", "rec", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor")
+        listOf("alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
         fun add(l: Layer) = st.addLayer(l)
@@ -103,6 +103,26 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         add(LineLayer("follow-l", "follow").withProperties(
             P.lineColor(pal.follow), P.lineWidth(zw(5f)), P.lineOpacity(0.85f),
             P.lineDasharray(arrayOf(1.5f, 1.2f)), P.lineCap(Property.LINE_CAP_ROUND)))
+        // traccia registrata colorata per velocità (blu lento → verde → giallo → rosso veloce)
+        add(LineLayer("speed-casing", "speed").withProperties(
+            P.lineColor(pal.routeCasing), P.lineWidth(zw(8f)), P.lineOpacity(0.55f),
+            P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(LineLayer("speed-l", "speed").withProperties(
+            P.lineColor(Expression.interpolate(Expression.linear(), Expression.get("c"),
+                Expression.stop(0, Expression.color(0xFF2F6FDB.toInt())),
+                Expression.stop(0.33, Expression.color(0xFF2FB36B.toInt())),
+                Expression.stop(0.66, Expression.color(0xFFF2C230.toInt())),
+                Expression.stop(1, Expression.color(0xFFE0402F.toInt())))),
+            P.lineWidth(zw(5.5f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(CircleLayer("speed-p", "speed-pts").withProperties(
+            P.circleRadius(roleRadius(7f, 7f, 7f)),
+            P.circleColor(Expression.match(Expression.get("role"), Expression.color(0xFFB03AE0.toInt()),
+                Expression.stop("start", Expression.color(0xFF2E9E57.toInt())),
+                Expression.stop("end", Expression.color(0xFFD8473F.toInt())))),
+            P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(2.5f))))
+        add(LineLayer("friendrec-l", "friendrec").withProperties(
+            P.lineColor(0xFF7B4FD6.toInt()), P.lineWidth(zw(5f)), P.lineOpacity(0.9f),
+            P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(LineLayer("route-casing", "route").withProperties(
             P.lineColor(pal.routeCasing), P.lineWidth(zw(10f)),
             P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
@@ -192,6 +212,44 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
     }
 
     fun setRecorded(pts: List<LL>) = set("rec", line(pts))
+    fun setFriendTrack(pts: List<LL>) = set("friendrec", line(pts))
+
+    /**
+     * Traccia colorata per velocità: tratti consecutivi con lo stesso colore uniti in un'unica linea
+     * (poche feature anche per tracce lunghe). [buckets] 0..9 per punto; [breaks] = inizi dopo una pausa.
+     */
+    fun setSpeedTrack(pts: List<LL>, buckets: IntArray, breaks: Set<Int>, maxAt: LL?) {
+        if (pts.size < 2 || buckets.size != pts.size) {
+            set("speed", FeatureCollection.fromFeatures(emptyList<Feature>()))
+            set("speed-pts", FeatureCollection.fromFeatures(emptyList<Feature>()))
+            return
+        }
+        val feats = ArrayList<Feature>()
+        var cur = ArrayList<Point>()
+        var curB = buckets[1]
+        cur.add(Point.fromLngLat(pts[0].lon, pts[0].lat))
+        fun flush() {
+            if (cur.size >= 2) feats.add(Feature.fromGeometry(LineString.fromLngLats(cur)).also { it.addNumberProperty("c", curB / 9.0) })
+        }
+        for (i in 1 until pts.size) {
+            val p = Point.fromLngLat(pts[i].lon, pts[i].lat)
+            if (i in breaks) { flush(); cur = arrayListOf(p); curB = buckets.getOrElse(i + 1) { buckets[i] }; continue }
+            val b = (buckets[i - 1] + buckets[i]) / 2
+            if (b != curB && cur.size >= 2) {
+                flush()
+                val last = cur.last()
+                cur = arrayListOf(last)
+                curB = b
+            } else if (cur.size < 2) curB = b
+            cur.add(p)
+        }
+        flush()
+        set("speed", FeatureCollection.fromFeatures(feats))
+        val marks = ArrayList<Feature>()
+        fun mark(ll: LL, role: String) = marks.add(Feature.fromGeometry(Point.fromLngLat(ll.lon, ll.lat)).also { it.addStringProperty("role", role) })
+        mark(pts.first(), "start"); mark(pts.last(), "end"); maxAt?.let { mark(it, "max") }
+        set("speed-pts", FeatureCollection.fromFeatures(marks))
+    }
     fun setFollow(pts: List<LL>) = set("follow", line(pts))
     fun setPlanned(pts: List<LL>, anchors: List<LL>, selected: Int? = null) {
         set("planned", line(pts))

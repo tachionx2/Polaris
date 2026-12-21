@@ -71,6 +71,10 @@ data class Prefs(
     val camerasEverywhere: Boolean = false,
     /** Nome mostrato a chi segue la tua posizione in tempo reale. */
     val shareName: String = "",
+    /** Ultima attività scelta per registrare e traguardo automatico. */
+    val recActivity: String = "",
+    val recGate: Boolean = false,
+    val shareFast: Boolean = false,
 )
 
 /** Preferenze persistenti, osservabili come StateFlow. */
@@ -126,6 +130,9 @@ class Settings(ctx: Context) {
             english = sp.getBoolean("english", d.english),
             camerasEverywhere = sp.getBoolean("camerasEverywhere", d.camerasEverywhere),
             shareName = sp.getString("shareName", d.shareName) ?: "",
+            recActivity = sp.getString("recActivity", d.recActivity) ?: "",
+            recGate = sp.getBoolean("recGate", d.recGate),
+            shareFast = sp.getBoolean("shareFast", d.shareFast),
         )
     }
 
@@ -164,6 +171,9 @@ class Settings(ctx: Context) {
             .putBoolean("english", p.english)
             .putBoolean("camerasEverywhere", p.camerasEverywhere)
             .putString("shareName", p.shareName)
+            .putString("recActivity", p.recActivity)
+            .putBoolean("recGate", p.recGate)
+            .putBoolean("shareFast", p.shareFast)
             .apply()
     }
 

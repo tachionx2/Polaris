@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -88,7 +89,23 @@ object Core {
         voice = Voice(ctx)
         store = TrackStore(ctx)
         nav = NavEngine(scope, { settings.value }, voice)
-        scope.launch { store.reload() }
+        scope.launch {
+            store.reload()
+            val n = store.recoverDrafts(emptySet())
+            if (n > 0) toast(tr("Recuperata una registrazione interrotta: la trovi in Tracce", "Recovered an interrupted recording: see Tracks"))
+        }
+        com.tachionx.polaris.net.LiveShare.onFriendPoints = { pts -> recorder.onFriendPoints(pts) }
+        // salvataggio di sicurezza delle registrazioni in corso, ogni 20 s
+        scope.launch {
+            while (true) {
+                delay(20_000)
+                listOfNotNull(recorder.self.value, recorder.friend.value).forEach { r ->
+                    if (r.size >= 2) withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        store.saveDraft(r.toTrack(recName(r), settings.value.vehicle.name))
+                    }
+                }
+            }
+        }
         scope.launch {
             settings.state.collect { p ->
                 voice.enabled = p.voice
@@ -105,8 +122,14 @@ object Core {
     val country: String get() = where.value?.countryCode ?: ""
     val camerasAllowed: Boolean get() = country !in cameraBanned || settings.value.camerasEverywhere
 
+    /** Nome automatico di una registrazione: attività, chi, data e ora. */
+    fun recName(r: com.tachionx.polaris.track.RecSession): String =
+        r.sport.label + (r.subject?.let { " · $it" } ?: "") + " · " +
+            java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.ITALY).format(java.util.Date(r.startedAt))
+
     private fun onFix(f: Fix) {
         recorder.onFix(f)
+        if (f.accuracy <= 40f) com.tachionx.polaris.net.LiveShare.onFix(com.tachionx.polaris.track.LivePoint(f.ll, f.time, f.speed, f.altitude, f.accuracy))
         nav.onFix(f)
         crashDetector?.lastSpeedKmh = f.kmh
         compass.setLocation(f.ll, f.altitude)
@@ -277,6 +300,7 @@ object Core {
             etaMillis = if (n.active) n.etaMillis else null,
             remainingM = if (n.active) n.remainingM else null,
             active = !(n.arrived),
+            alt = f.altitude,
         )
     }
 

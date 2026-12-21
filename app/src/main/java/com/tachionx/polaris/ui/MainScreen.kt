@@ -96,8 +96,12 @@ fun MainScreen(vm: MainVm) {
     val over by Core.overLimit.collectAsState()
     val camAlert by Core.cameraAlert.collectAsState()
     val cameras by Core.cameras.collectAsState()
-    val recPts by Core.recorder.points.collectAsState()
-    val recording by Core.recorder.recording.collectAsState()
+    val selfRec by Core.recorder.self.collectAsState()
+    val friendRec by Core.recorder.friend.collectAsState()
+    val recPts by (selfRec?.line ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.tachionx.polaris.util.LL>()) }).collectAsState()
+    val friendPts by (friendRec?.line ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.tachionx.polaris.util.LL>()) }).collectAsState()
+    val recording = selfRec != null || friendRec != null
+    val shownTrack by vm.shownTrack.collectAsState()
     val notice by Core.notice.collectAsState()
     val crash by Core.crash.collectAsState()
     val fatigue by Core.fatigue.collectAsState()
@@ -188,7 +192,8 @@ fun MainScreen(vm: MainVm) {
     LaunchedEffect(cameras, p.cameraAlerts, p.camerasEverywhere, ready, where?.countryCode) {
         vm.map?.setCameras(if (p.cameraAlerts && Core.camerasAllowed) cameras else emptyList())
     }
-    LaunchedEffect(recPts.size, ready) { vm.map?.setRecorded(recPts.map { it.ll }) }
+    LaunchedEffect(recPts.size, selfRec, ready) { vm.map?.setRecorded(recPts) }
+    LaunchedEffect(friendPts.size, friendRec, ready) { vm.map?.setFriendTrack(friendPts) }
     LaunchedEffect(parkingSpot, ready) { vm.map?.setParking(parkingSpot) }
     var friendCentered by remember { mutableStateOf(false) }
     LaunchedEffect(friend, followingFriend, ready) {
@@ -270,6 +275,21 @@ fun MainScreen(vm: MainVm) {
                         Icon(Icons.Filled.Close, null, tint = pal.textDim, modifier = Modifier.clickable { vm.stopFollow() })
                     }
                 }
+                shownTrack?.takeIf { trackFollow == null && it.points.size > 1 && it.points.first().time != null }?.let { st ->
+                    val an = remember(st.id, st.points.size, st.activity) { com.tachionx.polaris.track.Analysis.of(st) }
+                    if (an.kmh != null) Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.openTrack(st) }
+                        .padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(st.icon, fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("lento", "slow"), color = pal.textDim, fontSize = 11.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.width(70.dp).height(8.dp).clip(RoundedCornerShape(4.dp))
+                            .background(androidx.compose.ui.graphics.Brush.horizontalGradient((0..4).map { speedColor(it / 4f) })))
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("veloce", "fast") + " · max ${an.stats.maxKmh.toInt()} km/h", color = pal.text, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                        Icon(Icons.Filled.Close, null, tint = pal.textDim, modifier = Modifier.clickable { vm.showTrack(null) })
+                    }
+                }
                 liveSession?.let { ls ->
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.openShare(null) }.padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -303,6 +323,8 @@ fun MainScreen(vm: MainVm) {
                                 Text(parts.joinToString(" · "), color = pal.textDim, fontSize = 12.sp, maxLines = 2)
                             }
                         }
+                        if (fr != null && friendRec == null) Text("⏺", color = FriendColor, fontSize = 18.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.openRecord(friend = true) }.padding(8.dp))
                         if (fr != null) Text(tr("Vai", "Go"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.navigateToFriend() }.padding(8.dp))
                         Icon(Icons.Filled.Close, tr("Smetti di seguire", "Stop following"), tint = pal.textDim,
@@ -400,7 +422,7 @@ fun MainScreen(vm: MainVm) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
                         SpeedWidget(fix?.kmh ?: 0f, road?.limit, road?.inferred == true, over, p.knots || p.vehicle == Vehicle.BOAT) { vm.open(Sheet.DASH) }
                         Spacer(Modifier.weight(1f))
-                        if (recording) RecordingChip()
+                        if (recording) RecordingChip { vm.openRecord() }
                         Spacer(Modifier.width(10.dp))
                         Box(
                             Modifier.size(54.dp).clip(CircleShape).background(pal.danger)
@@ -419,8 +441,8 @@ fun MainScreen(vm: MainVm) {
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         BarItem(Icons.Filled.Route, tr("Tracce", "Tracks")) { vm.open(Sheet.TRACKS) }
-                        BarItem(if (recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, if (recording) tr("Stop", "Stop") else tr("Registra", "Record"),
-                            tint = if (recording) pal.danger else null) { vm.toggleRecording() }
+                        BarItem(Icons.Filled.FiberManualRecord, if (recording) tr("In corso", "Recording") else tr("Registra", "Record"),
+                            tint = if (recording) pal.danger else null) { vm.openRecord() }
                         BarItem(Icons.Filled.Edit, tr("Disegna", "Draw")) { vm.startPlanner() }
                         BarItem(null, "Head-up", label = "HUD") { vm.mode.value = Mode.HUD }
                         BarItem(Icons.Filled.Settings, tr("Opzioni", "Settings")) { vm.open(Sheet.SETTINGS) }
@@ -456,7 +478,7 @@ fun MainScreen(vm: MainVm) {
 
         // ---------------- SCHEDE ----------------
         if (sheet != Sheet.NONE) {
-            val state = rememberModalBottomSheetState(skipPartiallyExpanded = sheet in listOf(Sheet.SETTINGS, Sheet.DASH, Sheet.TRACK, Sheet.SEARCH, Sheet.ADD_STOP))
+            val state = rememberModalBottomSheetState(skipPartiallyExpanded = sheet in listOf(Sheet.SETTINGS, Sheet.DASH, Sheet.TRACK, Sheet.SEARCH, Sheet.ADD_STOP, Sheet.RECORD))
             ModalBottomSheet(
                 onDismissRequest = { vm.close() }, sheetState = state,
                 containerColor = pal.surfaceHi, contentColor = pal.text,
@@ -477,6 +499,7 @@ fun MainScreen(vm: MainVm) {
                     Sheet.SETTINGS -> SettingsSheet(vm)
                     Sheet.SOS -> SosSheet(vm)
                     Sheet.SHARE -> ShareSheet(vm)
+                    Sheet.RECORD -> RecordSheet(vm)
                     Sheet.NONE -> {}
                 }
             }
@@ -615,18 +638,28 @@ private fun BarItem(icon: androidx.compose.ui.graphics.vector.ImageVector?, text
     }
 }
 
+/** Registrazioni attive: un chip per ciascuna (rosso = io, viola = amico). Tocco = scheda Registra. */
 @Composable
-private fun RecordingChip() {
+private fun RecordingChip(onClick: () -> Unit) {
     val pal = LocalPal.current
-    val live by Core.recorder.live.collectAsState()
-    val paused by Core.recorder.paused.collectAsState()
-    Row(
-        Modifier.satin(pal, RoundedCornerShape(50)).clickable { Core.recorder.togglePause() }.padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(if (paused) pal.warn else pal.danger))
-        Spacer(Modifier.width(8.dp))
-        Text(if (paused) tr("Pausa", "Paused") else Geo.formatDist(live.distanceM), color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    val self by Core.recorder.self.collectAsState()
+    val friend by Core.recorder.friend.collectAsState()
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+        listOfNotNull(friend, self).forEach { r ->
+            val live by r.live.collectAsState()
+            Row(
+                Modifier.satin(pal, RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(if (live.paused) pal.warn else if (r.isMe) pal.danger else FriendColor))
+                Spacer(Modifier.width(6.dp))
+                Text((if (r.isMe) "" else (r.subject?.take(8) ?: "") + " · ") + if (live.paused) tr("Pausa", "Paused")
+                    else chrono(r.activeMs(now), tenths = false) + " · " + preciseDist(live.distanceM),
+                    color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
     }
 }
 

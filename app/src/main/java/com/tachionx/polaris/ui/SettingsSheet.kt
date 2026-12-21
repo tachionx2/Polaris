@@ -41,7 +41,7 @@ import com.tachionx.polaris.data.tr
 import java.util.Locale
 
 @Composable
-private fun Toggle(title: String, sub: String? = null, value: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Toggle(title: String, sub: String? = null, value: Boolean, onChange: (Boolean) -> Unit) {
     val pal = LocalPal.current
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

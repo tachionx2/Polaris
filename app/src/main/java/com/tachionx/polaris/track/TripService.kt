@@ -56,7 +56,9 @@ class TripService : Service() {
                 val nav = Core.nav.state.value
                 val text = when {
                     nav.active && nav.next != null -> "${Geo.formatDist(nav.distToNext)} · ${nav.next.instruction}"
-                    Core.recorder.recording.value -> tr("Registrazione: ", "Recording: ") + Geo.formatDist(Core.recorder.live.value.distanceM)
+                    Core.recorder.anyActive -> listOfNotNull(Core.recorder.self.value, Core.recorder.friend.value).joinToString("  ·  ") { r ->
+                        "⏺ " + (r.subject ?: tr("Tu", "You")) + " " + com.tachionx.polaris.ui.chrono(r.activeMs(), tenths = false) + " · " + Geo.formatDist(r.live.value.distanceM)
+                    }
                     com.tachionx.polaris.net.LiveShare.session.value != null -> tr("📡 Posizione condivisa in tempo reale", "📡 Sharing live location")
                     Core.anchor.value != null -> tr("Allarme ancora attivo", "Anchor alarm on")
                     Core.follow.value != null -> tr("Segui traccia: mancano ", "Following track: ") + Geo.formatDist(Core.follow.value!!.remainingM)

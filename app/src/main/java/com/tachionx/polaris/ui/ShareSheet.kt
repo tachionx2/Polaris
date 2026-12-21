@@ -68,6 +68,7 @@ fun ShareSheet(vm: MainVm) {
                 label = { Text(tr("Il tuo nome (visibile a chi ti segue)", "Your name (shown to followers)")) },
                 singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
             )
+            FastToggle(p.shareFast) { on -> vm.settings.update { it.copy(shareFast = on) } }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryBtn("WhatsApp", Modifier.weight(1f)) {
                     vm.startLive(minutes, untilArrival)?.let { Actions.whatsappText(ctx, vm.liveMessage(it)) }
@@ -87,6 +88,7 @@ fun ShareSheet(vm: MainVm) {
                 } + (lastSent?.let { tr(" · ultimo invio ", " · last sent ") + Geo.formatClock(it) } ?: tr(" · connessione…", " · connecting…")),
                 color = pal.textDim, fontSize = 12.sp,
             )
+            FastToggle(s.fast) { on -> LiveShare.setFast(on); vm.settings.update { it.copy(shareFast = on) } }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryBtn(tr("Reinvia link", "Resend link"), Modifier.weight(1f)) { Actions.shareText(ctx, vm.liveMessage(s)) }
                 PrimaryBtn(tr("Interrompi", "Stop"), Modifier.weight(1f), color = pal.danger) { vm.stopLive() }
@@ -106,3 +108,11 @@ fun ShareSheet(vm: MainVm) {
         }
     }
 }
+
+@Composable
+private fun FastToggle(on: Boolean, onChange: (Boolean) -> Unit) = Toggle(
+    "⚡ " + tr("Modalità gara / allenamento", "Race / training mode"),
+    tr("Aggiorna ogni secondo: chi ti segue (es. l'allenatore) può registrarti con tempi sul giro precisi. Usa un po' più batteria e dati.",
+        "Updates every second: followers (e.g. your coach) can record you with precise lap times. Uses a bit more battery and data."),
+    on, onChange,
+)

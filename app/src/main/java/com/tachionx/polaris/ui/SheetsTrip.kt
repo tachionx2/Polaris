@@ -303,7 +303,7 @@ fun TracksSheet(vm: MainVm) {
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { vm.openTrack(t) }.padding(vertical = 10.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(t.kind.emoji, fontSize = 20.sp)
+                    Text(t.icon, fontSize = 20.sp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t.name, color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -336,32 +336,15 @@ fun TrackSheet(vm: MainVm) {
     val prof by vm.trackProfile.collectAsState()
     var rename by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var pickSport by remember { mutableStateOf(false) }
     val track = t ?: return
-    val st = remember(track.id, track.points.size) { track.stats() }
+    if (pickSport) SportPicker(track.activity, onDismiss = { pickSport = false }) { vm.changeSport(track, it); pickSport = false }
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
-        Text("${track.kind.emoji} ${track.name}", color = pal.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { rename = true })
+        Text("${track.icon} ${track.name}", color = pal.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { rename = true })
         Text(SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", if (com.tachionx.polaris.data.Lang.english) Locale.UK else Locale.ITALY).format(Date(track.created)), color = pal.textDim, fontSize = 12.sp)
         if (track.points.size > 1) {
-            StatRow {
-                Stat(tr("Distanza", "Distance"), Geo.formatDist(st.distanceM), Modifier.weight(1f), big = true)
-                Stat(tr("Durata", "Duration"), if (st.durationS > 0) Geo.formatDuration(st.durationS) else "—", Modifier.weight(1f), big = true)
-            }
-            if (st.durationS > 0) StatRow {
-                Stat(tr("Max", "Max"), "${st.maxKmh.toInt()} km/h", Modifier.weight(1f))
-                Stat(tr("Media", "Avg"), "${st.avgMovingKmh.toInt()} km/h", Modifier.weight(1f))
-                Stat(tr("Min", "Min"), "${st.minKmh.toInt()} km/h", Modifier.weight(1f))
-            }
-            StatRow {
-                Stat(tr("Salita", "Ascent"), "+${st.ascent.toInt()} m", Modifier.weight(1f))
-                Stat(tr("Discesa", "Descent"), "−${st.descent.toInt()} m", Modifier.weight(1f))
-                Stat(tr("Quota", "Altitude"), if (st.eleMin != null) "${st.eleMin.toInt()}–${st.eleMax!!.toInt()} m" else "—", Modifier.weight(1f))
-            }
-            if (st.movingS > 0 || track.fuelLiters != null) StatRow {
-                Stat(tr("In moto", "Moving"), Geo.formatDuration(st.movingS), Modifier.weight(1f))
-                Stat(tr("Quota media", "Avg alt."), st.eleAvg?.let { "${it.toInt()} m" } ?: "—", Modifier.weight(1f))
-                Stat(tr("Carburante", "Fuel"), track.fuelLiters?.let { "${f1(it)} l" } ?: "—", Modifier.weight(1f))
-            }
-            ElevationProfile(prof, Modifier.padding(top = 8.dp))
+            TrackAnalysisView(track, prof, onChangeSport = if (track.kind == TrackKind.RECORDED || track.points.any { it.time != null }) ({ pickSport = true }) else null)
+            track.fuelLiters?.let { Text(tr("Carburante stimato: ", "Estimated fuel: ") + "${f1(it)} l", color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
         }
         if (track.waypoints.isNotEmpty()) {
             SectionTitle(tr("Punti", "Waypoints") + " (${track.waypoints.size})")
