@@ -34,6 +34,20 @@ jobs:
           ram-size: 3072M
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: ./tools/emu-test.sh
+      - name: Verifica condivisione live (MQTT + pagina web)
+        if: always()
+        run: |
+          pip install --quiet paho-mqtt cryptography
+          LINK=$(cat shots/live_link.txt 2>/dev/null)
+          echo "link: $LINK"
+          [ -n "$LINK" ] && python3 tools/live_check.py "$LINK" > shots/live_check.txt 2>&1 || echo "nessun link" > shots/live_check.txt
+          cat shots/live_check.txt
+          if [ -n "$LINK" ]; then
+            FRAG="${LINK#*#}"
+            (python3 -m http.server 8765 --directory web/live >/dev/null 2>&1 &) ; sleep 2
+            google-chrome --headless=new --no-sandbox --disable-gpu --window-size=430,900 --virtual-time-budget=25000 \
+              --screenshot=shots/11_viewer.png "http://localhost:8765/index.html#$FRAG" || true
+          fi
       - name: Pubblica screenshot sul ramo test-shots
         if: always()
         run: |

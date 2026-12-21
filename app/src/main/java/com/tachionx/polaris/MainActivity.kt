@@ -174,6 +174,13 @@ class MainActivity : ComponentActivity() {
             "record" -> vm.toggleRecording()
             "where" -> Core.speakWhereAmI()
             "live" -> vm.followFriend(u.toString())
+            "share" -> vm.startLive(u.getQueryParameter("min")?.toIntOrNull(), false)?.let {
+                android.util.Log.i("POLAPP", "live link=${it.link}")
+                vm.openShare(null)
+            }
+            "zoom" -> u.getQueryParameter("z")?.toDoubleOrNull()?.let { z ->
+                vm.map?.let { m -> m.moveTo(m.center(), z, durationMs = 0) }
+            }
             "parking" -> if (u.getQueryParameter("save") == "1") vm.saveParking() else vm.showParking()
             "sos" -> vm.open(com.tachionx.polaris.ui.Sheet.SOS)
             "theme" -> {
