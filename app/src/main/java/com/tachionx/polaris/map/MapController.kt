@@ -93,10 +93,15 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         st.addImage("camera", cameraBitmap(pal.camera))
         st.addImage("parking", parkingBitmap())
         st.addImage("pin", pinBitmap(pal.route))
-        listOf("alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor")
+        listOf("offline-preview", "alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
         fun add(l: Layer) = st.addLayer(l)
+        // anteprima della mappa offline da scaricare
+        add(org.maplibre.android.style.layers.FillLayer("offline-fill", "offline-preview").withProperties(
+            P.fillColor(pal.route), P.fillOpacity(0.13f)))
+        add(LineLayer("offline-line", "offline-preview").withProperties(
+            P.lineColor(pal.route), P.lineWidth(2f), P.lineOpacity(0.8f), P.lineDasharray(arrayOf(2f, 1.5f))))
         add(LineLayer("alt-l", "alt").withProperties(
             P.lineColor(pal.routeAlt), P.lineWidth(zw(4f)), P.lineOpacity(0.85f),
             P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
@@ -213,6 +218,13 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
 
     fun setRecorded(pts: List<LL>) = set("rec", line(pts))
     fun setFriendTrack(pts: List<LL>) = set("friendrec", line(pts))
+
+    /** Anteprima (o contorno) di una mappa offline: uno o più poligoni. */
+    fun setOfflinePreview(polys: List<List<LL>>) {
+        set("offline-preview", FeatureCollection.fromFeatures(polys.filter { it.size >= 4 }.map { ring ->
+            Feature.fromGeometry(org.maplibre.geojson.Polygon.fromLngLats(listOf(ring.map { Point.fromLngLat(it.lon, it.lat) })))
+        }))
+    }
 
     /**
      * Traccia colorata per velocità: tratti consecutivi con lo stesso colore uniti in un'unica linea

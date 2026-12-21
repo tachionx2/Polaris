@@ -92,10 +92,11 @@ fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
                     }
                 })
             }
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pill(tr("Tappa", "Stop"), emoji = "＋") { vm.pick.value = null; vm.openSearch(SearchFor.STOP) }
                 Pill(tr("Dalla mappa", "From map"), emoji = "🎯") { vm.startPick(PickTarget.STOP) }
                 RoundBtn(Icons.Filled.SwapVert, tr("Inverti", "Reverse"), size = 38.dp) { vm.reverseItinerary() }
+                Pill("Offline", emoji = "⬇️") { vm.open(Sheet.OFFLINE) }
             }
 
             // Mezzo e preferenze

@@ -291,6 +291,12 @@ fun TracksSheet(vm: MainVm) {
             Pill(tr("Tutte", "All"), selected = filter == null) { filter = null }
             TrackKind.entries.forEach { k -> Pill(k.label, selected = filter == k, emoji = k.emoji) { filter = k } }
         }
+        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val packs by vm.offline.packs.collectAsState()
+            LaunchedEffect(Unit) { vm.offline.refresh() }
+            Pill(tr("Mappe offline", "Offline maps") + if (packs.isNotEmpty()) " (${packs.size})" else "", emoji = "🗺️") { vm.open(Sheet.OFFLINE) }
+            Pill(tr("Registra", "Record"), emoji = "⏺️") { vm.openRecord() }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryBtn(tr("Nuovo percorso", "New route"), Modifier.weight(1f)) { vm.startPlanner() }
             SecondaryBtn(tr("Importa file", "Import file"), Modifier.weight(1f)) { picker.launch(arrayOf("*/*")) }
@@ -377,6 +383,9 @@ fun TrackSheet(vm: MainVm) {
             SecondaryBtn("KML", Modifier.weight(1f)) { Actions.shareFile(ctx, Core.store.exportFile(track, "kml"), "application/vnd.google-earth.kml+xml") }
             SecondaryBtn(".polaris", Modifier.weight(1f)) { Actions.shareFile(ctx, Core.store.exportFile(track, "polaris"), "application/zip") }
         }
+        if (track.points.size > 1) SecondaryBtn(tr("🗺️ Mappa offline lungo la traccia", "🗺️ Offline map along the track"), Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            vm.showTrack(track); vm.open(Sheet.OFFLINE)
+        }
         Text(tr("GPX: per Komoot, Wikiloc, Garmin, Strava. KML: Google Earth / My Maps. .polaris: tutto incluse le foto.",
             "GPX: Komoot, Wikiloc, Garmin, Strava. KML: Google Earth / My Maps. .polaris: everything incl. photos."),
             color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
@@ -399,63 +408,6 @@ fun TrackSheet(vm: MainVm) {
             text = { Text(tr("L'operazione non si può annullare.", "This cannot be undone.")) },
             confirmButton = { TextButton({ vm.deleteTrack(track); confirmDelete = false }) { Text(tr("Elimina", "Delete"), color = pal.danger) } },
             dismissButton = { TextButton({ confirmDelete = false }) { Text(tr("Annulla", "Cancel")) } })
-    }
-}
-
-@Composable
-fun OfflineSheet(vm: MainVm) {
-    val pal = LocalPal.current
-    val areas by vm.offline.areas.collectAsState()
-    val err by vm.offline.error.collectAsState()
-    val density = LocalDensity.current.density
-    var askName by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vm.offline.refresh() }
-    val b = vm.map?.visibleBounds()
-    Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 22.dp)) {
-        Text(tr("Mappe offline", "Offline maps"), color = pal.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        Text(tr("Mappe vettoriali compatte: scarica l'area inquadrata. Funzionano senza rete (ricerca e calcolo percorso richiedono internet).",
-            "Compact vector maps of the visible area. They work without network (search and routing need internet)."), color = pal.textDim, fontSize = 12.sp)
-        val maxZ = if (detail) 15 else 13
-        val tiles = b?.let { OfflineMaps.estimateTiles(it, 5, maxZ) } ?: 0
-        Text(tr("Area inquadrata: ~", "Visible area: ~") + "${tiles} tile · ~${(tiles * 18 / 1024).coerceAtLeast(1)} MB", color = pal.text, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
-        Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(tr("Regione (fino a z13)", "Region (to z13)"), selected = !detail) { detail = false }
-            Pill(tr("Dettaglio città (z15)", "City detail (z15)"), selected = detail) { detail = true }
-        }
-        PrimaryBtn(tr("Scarica quest'area", "Download this area"), Modifier.fillMaxWidth()) {
-            if (tiles > 240_000) Core.toast(tr("Area troppo grande: avvicina lo zoom", "Area too large: zoom in")) else askName = true
-        }
-        err?.let { Text(it, color = pal.danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp).clickable { vm.offline.clearError() }) }
-        LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 10.dp)) {
-            items(areas, key = { it.id }) { a ->
-                Column(Modifier.padding(vertical = 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(a.name, color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Text("${a.bytes / 1_048_576} MB" + if (!a.complete) " · ${(a.progress * 100).toInt()}%" else " · " + tr("pronta", "ready"), color = pal.textDim, fontSize = 12.sp)
-                        }
-                        TextButton({ vm.offline.delete(a) }) { Text(tr("Elimina", "Delete"), color = pal.danger) }
-                    }
-                    if (!a.complete) LinearProgressIndicator(progress = { a.progress }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-        }
-    }
-    val maxZ = if (detail) 15 else 13
-    if (askName && b != null) {
-        var name by remember { mutableStateOf(Core.where.value?.municipality ?: tr("Area", "Area")) }
-        AlertDialog(onDismissRequest = { askName = false },
-            title = { Text(tr("Nome dell'area", "Area name")) },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = {
-                TextButton({
-                    vm.offline.download("$name · " + tr("giorno", "day"), b, MapStyles.LIGHT_URL, 5.0, maxZ.toDouble(), density)
-                    vm.offline.download("$name · " + tr("notte", "night"), b, MapStyles.DARK_URL, 5.0, maxZ.toDouble(), density)
-                    askName = false
-                }) { Text(tr("Scarica", "Download")) }
-            },
-            dismissButton = { TextButton({ askName = false }) { Text(tr("Annulla", "Cancel")) } })
     }
 }
 

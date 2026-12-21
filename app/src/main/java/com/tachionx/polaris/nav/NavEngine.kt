@@ -46,6 +46,8 @@ data class NavState(
     val arrived: Boolean = false,
     val message: String? = null,
     val startedAt: Long = 0L,
+    /** Senza rete e fuori percorso: punto dove rientrare sul percorso memorizzato. */
+    val rejoin: LL? = null,
 ) {
     val etaMillis get() = System.currentTimeMillis() + (remainingS * trafficFactor * 1000).toLong()
     val legEtaMillis get() = System.currentTimeMillis() + (legRemainingS * trafficFactor * 1000).toLong()
@@ -65,9 +67,21 @@ class NavEngine(
     private var trafficJob: Job? = null
     private var lastFix: Fix? = null
 
+    private var offlineSince = 0L
+    private var lastRejoinSpoken = 0L
+
+    /** Memorizza il percorso: si riprende anche senza rete se l'app si chiude. */
+    private fun persist(route: Route, stops: List<Stop>) {
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            RouteStore.saveActive(SavedRoute(route, stops, System.currentTimeMillis(), stops.lastOrNull()?.name ?: ""))
+        }
+    }
+
     fun start(route: Route, stops: List<Stop>, alternatives: List<Route> = emptyList()) {
         spoken.clear()
         offCount = 0
+        offlineSince = 0L
+        persist(route, stops)
         _state.value = NavState(
             active = true, route = route, stops = stops, alternatives = alternatives,
             remainingM = route.lengthM, remainingS = route.timeS, startedAt = System.currentTimeMillis(),
@@ -82,6 +96,7 @@ class NavEngine(
         trafficJob?.cancel()
         _state.value = NavState()
         spoken.clear()
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { RouteStore.clearActive() }
     }
 
     private fun startTrafficWatch() {
@@ -129,6 +144,15 @@ class NavEngine(
             val (d, t) = Geo.pointSegment(f.ll, pts[i], pts[i + 1])
             if (d < best - 0.5) { best = d; bestI = i; bestT = t }
         }
+        // fuori dalla finestra: cerca su tutto il percorso (rientro più avanti o più indietro, anche senza rete)
+        if (best > 25 + f.accuracy) {
+            var gb = Double.MAX_VALUE; var gi = bestI; var gt = 0.0
+            for (i in 0 until pts.size - 1) {
+                val (d, t) = Geo.pointSegment(f.ll, pts[i], pts[i + 1])
+                if (d < gb) { gb = d; gi = i; gt = t }
+            }
+            if (gb < best - 5) { best = gb; bestI = gi; bestT = gt }
+        }
         val progress = r.cum[bestI] + (r.cum[bestI + 1] - r.cum[bestI]) * bestT
         val snapped = Geo.interpolate(pts[bestI], pts[bestI + 1], bestT)
         val segB = Geo.bearing(pts[bestI], pts[bestI + 1])
@@ -141,10 +165,28 @@ class NavEngine(
             else -> 45.0
         } + f.accuracy.coerceAtMost(40f)
         if (best > tol) offCount++ else offCount = 0
-        if (offCount >= 3 && System.currentTimeMillis() - lastReroute > 8000) {
-            _state.value = s.copy(offRoute = true)
-            reroute(f.ll)
-            return
+        if (offCount >= 3) {
+            val now = System.currentTimeMillis()
+            if (offlineSince > 0) {
+                // senza rete: guida verso il punto più vicino del percorso memorizzato
+                val target = Geo.interpolate(pts[bestI], pts[bestI + 1], bestT)
+                val d = Geo.dist(f.ll, target)
+                val dir = Geo.cardinalName(Geo.bearing(f.ll, target))
+                _state.value = s.copy(offRoute = true, rejoin = target,
+                    message = tr("Senza rete · rientra sul percorso: ", "Offline · rejoin the route: ") + Geo.formatDist(d) + " " + tr("verso ", "to the ") + dir)
+                if (now - lastRejoinSpoken > 90_000) {
+                    lastRejoinSpoken = now
+                    voice.say(tr("Senza rete. Rientra sul percorso, a ${Geo.spokenDist(d)} verso $dir", "No network. Rejoin the route, ${spokenEn(d)} to the $dir"), urgent = true)
+                }
+                // riprova la rete ogni 30 s
+                if (now - lastReroute > 30_000) reroute(f.ll, force = true)
+                return
+            }
+            if (now - lastReroute > 8000) {
+                _state.value = s.copy(offRoute = true)
+                reroute(f.ll)
+                return
+            }
         }
 
         // 3) prossima manovra
@@ -179,7 +221,8 @@ class NavEngine(
             progressM = progress, segIndex = bestI, snapped = snapped, snappedBearing = segB,
             next = next, nextIndex = ni, after = after, distToNext = distNext,
             remainingM = remM, remainingS = remS, legRemainingM = legRemM, legRemainingS = legRemS,
-            offRoute = false,
+            offRoute = false, rejoin = null,
+            message = if (s.rejoin != null) null else s.message,
         )
 
         // 5) arrivo a tappa / destinazione
@@ -189,6 +232,7 @@ class NavEngine(
                 voice.say(tr("Sei arrivato a destinazione.", "You have arrived at your destination."), urgent = true)
                 ns = ns.copy(arrived = true, message = tr("Arrivato", "Arrived"))
                 trafficJob?.cancel()
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) { RouteStore.clearActive() }
             } else {
                 val name = s.stops[s.legIndex].name
                 voice.say(tr("Tappa raggiunta: $name. Proseguo verso la prossima.", "Stop reached: $name. Continuing to the next one."), urgent = true)
@@ -240,13 +284,16 @@ class NavEngine(
             res.onSuccess { routes ->
                 spoken.clear()
                 offCount = 0
+                offlineSince = 0L
+                persist(routes.first(), remaining)
                 _state.value = cur.copy(
                     route = routes.first(), stops = remaining, legIndex = 0, segIndex = 0, progressM = 0.0,
                     rerouting = false, offRoute = false, message = null, alternatives = emptyList(),
                 )
                 lastFix?.let { onFix(it) }
             }.onFailure {
-                _state.value = cur.copy(rerouting = false, message = tr("Nessuna rete: proseguo con il percorso precedente", "No network: keeping previous route"))
+                if (offlineSince == 0L) offlineSince = System.currentTimeMillis()
+                _state.value = cur.copy(rerouting = false, message = tr("Nessuna rete: proseguo con il percorso memorizzato", "No network: following the stored route"))
             }
         }
     }

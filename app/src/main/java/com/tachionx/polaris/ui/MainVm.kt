@@ -380,6 +380,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         }
         if (destinations.value.isEmpty()) { Core.toast(tr("Nessuna destinazione", "No destination")); return }
         if (!gpsEnabled.value) Core.toast(tr("Attenzione: GPS spento, la guida partirà quando lo attivi", "Warning: GPS is off, guidance starts when you turn it on"))
+        Core.resumable.value = null
         Core.nav.start(r, destinations.value)
         sheet.value = Sheet.NONE
         pick.value = null
@@ -389,6 +390,118 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         followUser.value = true
         overview.value = false
         TripService.start(getApplication())
+    }
+
+    // ------------------------------ MAPPE OFFLINE ------------------------------
+
+    /** Percorso da cui creare la mappa offline "lungo il percorso": navigazione, anteprima o traccia mostrata. */
+    data class CorridorSource(val title: String, val line: List<LL>, val saved: com.tachionx.polaris.nav.SavedRoute?, val trackId: String?)
+
+    fun corridorSource(): CorridorSource? {
+        val n = Core.nav.state.value
+        if (n.active && n.route != null) return CorridorSource(n.stops.lastOrNull()?.name ?: tr("Percorso", "Route"), n.route.points,
+            com.tachionx.polaris.nav.SavedRoute(n.route, n.stops.drop(n.legIndex), System.currentTimeMillis(), n.stops.lastOrNull()?.name ?: ""), null)
+        val r = routes.value.getOrNull(routeIndex.value)
+        if (r != null && destinations.value.isNotEmpty()) {
+            val from = origin.value?.name ?: Core.where.value?.municipality ?: tr("Qui", "Here")
+            val to = destinations.value.last().name
+            return CorridorSource("$from → $to", r.points, com.tachionx.polaris.nav.SavedRoute(r, destinations.value, System.currentTimeMillis(), to), null)
+        }
+        val t = shownTrack.value ?: selectedTrack.value
+        if (t != null && t.points.size >= 2) return CorridorSource(t.name, t.lls, null, t.id)
+        return null
+    }
+
+    private fun lineMeta(pts: List<LL>): String = com.tachionx.polaris.map.OfflineShapes.simplify(pts, 400.0).take(1500)
+        .joinToString(";") { String.format(java.util.Locale.US, "%.5f,%.5f", it.lat, it.lon) }
+
+    /** Area: rettangolo (inquadratura) o cerchio (centro mappa + raggio). */
+    fun downloadArea(name: String, circle: Boolean, radiusM: Double, maxZ: Int, density: Float) {
+        val m = map ?: return
+        val pack = "p${System.currentTimeMillis()}"
+        val extra = org.json.JSONObject().put("pack", pack).put("title", name).put("kind", if (circle) "circle" else "rect").put("maxz", maxZ)
+        if (circle) {
+            val c = m.center()
+            extra.put("lat", c.lat).put("lon", c.lon).put("r", radiusM)
+            val poly = listOf(com.tachionx.polaris.map.OfflineShapes.circle(c, radiusM))
+            offline.downloadShape("$name · " + tr("giorno", "day"), poly, com.tachionx.polaris.map.MapStyles.LIGHT_URL, 5.0, maxZ.toDouble(), density, extra)
+            offline.downloadShape("$name · " + tr("notte", "night"), poly, com.tachionx.polaris.map.MapStyles.DARK_URL, 5.0, maxZ.toDouble(), density, extra)
+        } else {
+            val b = m.visibleBounds()
+            extra.put("s", b.latitudeSouth).put("w", b.longitudeWest).put("n", b.latitudeNorth).put("e", b.longitudeEast)
+            offline.download("$name · " + tr("giorno", "day"), b, com.tachionx.polaris.map.MapStyles.LIGHT_URL, 5.0, maxZ.toDouble(), density, extra)
+            offline.download("$name · " + tr("notte", "night"), b, com.tachionx.polaris.map.MapStyles.DARK_URL, 5.0, maxZ.toDouble(), density, extra)
+        }
+        Core.toast(tr("Download avviato: ", "Download started: ") + name)
+    }
+
+    /** Lungo il percorso: dettaglio pieno (z11–14) solo entro ±[bufM]; contesto leggero (z5–10) entro ±25 km. */
+    fun downloadCorridor(src: CorridorSource, bufM: Double, density: Float) {
+        val pack = "p${System.currentTimeMillis()}"
+        val km = Geo.pathLength(src.line) / 1000
+        val extra = org.json.JSONObject().put("pack", pack).put("title", src.title).put("kind", "route")
+            .put("buf", bufM).put("km", km).put("line", lineMeta(src.line))
+        src.trackId?.let { extra.put("track", it) }
+        src.saved?.let { sv -> viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { com.tachionx.polaris.nav.RouteStore.savePack(pack, sv.copy(name = src.title)) } }
+        val hi = com.tachionx.polaris.map.OfflineShapes.corridor(src.line, bufM)
+        val lo = com.tachionx.polaris.map.OfflineShapes.corridor(src.line, maxOf(25_000.0, bufM * 3))
+        for ((url, tag) in listOf(com.tachionx.polaris.map.MapStyles.LIGHT_URL to tr("giorno", "day"), com.tachionx.polaris.map.MapStyles.DARK_URL to tr("notte", "night"))) {
+            offline.downloadShape("${src.title} · $tag", lo, url, 5.0, 10.0, density, extra)
+            offline.downloadShape("${src.title} · $tag+", hi, url, 11.0, 14.0, density, extra)
+        }
+        Core.toast(tr("Download lungo il percorso avviato", "Route corridor download started"))
+    }
+
+    /** Contorno di una mappa offline sulla mappa. */
+    fun packOutline(p: com.tachionx.polaris.map.OfflinePack): List<List<LL>> {
+        val m = p.meta ?: return emptyList()
+        return when (p.kind) {
+            "circle" -> listOf(com.tachionx.polaris.map.OfflineShapes.circle(LL(m.optDouble("lat"), m.optDouble("lon")), m.optDouble("r")))
+            "route" -> {
+                val line = m.optString("line").split(";").mapNotNull { x -> x.split(",").takeIf { it.size == 2 }?.let { LL(it[0].toDouble(), it[1].toDouble()) } }
+                com.tachionx.polaris.map.OfflineShapes.corridor(line, m.optDouble("buf", 5000.0))
+            }
+            else -> if (m.has("s")) {
+                val s = m.optDouble("s"); val w = m.optDouble("w"); val n = m.optDouble("n"); val e = m.optDouble("e")
+                listOf(listOf(LL(s, w), LL(s, e), LL(n, e), LL(n, w), LL(s, w)))
+            } else emptyList()
+        }
+    }
+
+    fun showPack(p: com.tachionx.polaris.map.OfflinePack) {
+        val o = packOutline(p)
+        sheet.value = Sheet.NONE
+        val all = o.flatten()
+        if (all.isNotEmpty()) { followUser.value = false; map?.fit(all, bottomPx = 300) }
+        viewModelScope.launch {
+            delay(350); map?.setOfflinePreview(o)
+            delay(10_000); if (sheet.value != Sheet.OFFLINE) map?.setOfflinePreview(emptyList())
+        }
+    }
+
+    /** Naviga con il percorso salvato insieme alla mappa offline (o segue la traccia): nessuna rete necessaria. */
+    fun navigatePack(p: com.tachionx.polaris.map.OfflinePack) {
+        viewModelScope.launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.tachionx.polaris.nav.RouteStore.loadPack(p.id) }
+            if (saved != null) { map?.setOfflinePreview(emptyList()); navigateSaved(saved); return@launch }
+            val tid = p.meta?.optString("track")?.ifBlank { null }
+            val t = Core.store.all.value.firstOrNull { it.id == tid }
+            if (t != null) followTrack(t, false) else Core.toast(tr("Percorso non disponibile", "Route not available"))
+        }
+    }
+
+    /** Avvia un percorso memorizzato (navigazione interrotta o mappa offline lungo il percorso): non serve la rete. */
+    fun navigateSaved(s: com.tachionx.polaris.nav.SavedRoute) {
+        Core.resumable.value = null
+        routes.value = listOf(s.route)
+        routeIndex.value = 0
+        destinations.value = s.stops
+        origin.value = null
+        routeError.value = null
+        map?.setRoute(s.route)
+        map?.setStops(s.stops.map { it.ll })
+        startNav()
+        Core.toast(tr("Percorso memorizzato: funziona anche senza rete", "Stored route: works without network"))
     }
 
     fun endNav() {
@@ -441,7 +554,11 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         onMapPick(ll)
     }
 
+    /** Cambia a ogni fine movimento della mappa (per le anteprime che dipendono dall'inquadratura). */
+    val cameraTick = MutableStateFlow(0)
+
     fun onCameraIdle() {
+        cameraTick.value = cameraTick.value + 1
         val m = map ?: return
         if (pick.value == null) return
         val c = m.screenCenter()

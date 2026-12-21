@@ -80,6 +80,7 @@ import com.tachionx.polaris.net.Overpass
 import com.tachionx.polaris.util.Geo
 import com.tachionx.polaris.util.Sun
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -103,6 +104,7 @@ fun MainScreen(vm: MainVm) {
     val friendPts by (friendRec?.line ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.tachionx.polaris.util.LL>()) }).collectAsState()
     val recording = selfRec != null || friendRec != null
     val shownTrack by vm.shownTrack.collectAsState()
+    val resumable by Core.resumable.collectAsState()
     val notice by Core.notice.collectAsState()
     val crash by Core.crash.collectAsState()
     val fatigue by Core.fatigue.collectAsState()
@@ -263,6 +265,23 @@ fun MainScreen(vm: MainVm) {
                     else -> {}
                 }
                 CameraBanner(camAlert, Modifier.padding(top = 8.dp))
+                resumable?.takeIf { mode == Mode.MAP && !nav.active }?.let { rs ->
+                    Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("🧭", fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Riprendi la navigazione", "Resume navigation"), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(tr("verso ", "to ") + rs.name + tr(" · funziona anche senza rete", " · works offline"), color = pal.textDim, fontSize = 12.sp, maxLines = 1)
+                        }
+                        Text(tr("Riprendi", "Resume"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.navigateSaved(rs) }.padding(8.dp))
+                        Icon(Icons.Filled.Close, null, tint = pal.textDim, modifier = Modifier.clickable {
+                            Core.resumable.value = null
+                            Core.scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.tachionx.polaris.nav.RouteStore.clearActive() }
+                        })
+                    }
+                }
                 trackFollow?.let { tf ->
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically) {

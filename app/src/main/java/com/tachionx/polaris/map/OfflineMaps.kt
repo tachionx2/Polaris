@@ -21,6 +21,25 @@ data class OfflineArea(
     val complete: Boolean,
     val downloading: Boolean,
     val region: OfflineRegion,
+    /** Gruppo: più regioni (giorno/notte, zoom bassi/alti) formano una sola mappa offline. */
+    val pack: String = id.toString(),
+    /** "rect" area rettangolare · "circle" area circolare · "route" lungo il percorso. */
+    val kind: String = "rect",
+    val meta: JSONObject? = null,
+)
+
+/** Una mappa offline come la vede l'utente (somma delle sue regioni). */
+data class OfflinePack(
+    val id: String,
+    val name: String,
+    val kind: String,
+    val created: Long,
+    val bytes: Long,
+    val progress: Float,
+    val complete: Boolean,
+    val downloading: Boolean,
+    val meta: JSONObject?,
+    val regions: List<OfflineArea>,
 )
 
 /**
@@ -41,6 +60,9 @@ class OfflineMaps(ctx: Context) {
                     val meta = runCatching { JSONObject(String(r.metadata)) }.getOrNull()
                     val existing = _areas.value.firstOrNull { it.id == r.id }
                     OfflineArea(
+                        pack = meta?.optString("pack")?.ifBlank { null } ?: r.id.toString(),
+                        kind = meta?.optString("kind")?.ifBlank { null } ?: "rect",
+                        meta = meta,
                         id = r.id,
                         name = meta?.optString("name") ?: "Area ${r.id}",
                         created = meta?.optLong("created") ?: 0L,
@@ -51,7 +73,7 @@ class OfflineMaps(ctx: Context) {
                         region = r,
                     )
                 }
-                _areas.value = list.sortedByDescending { it.created }
+                setAreas(list.sortedByDescending { it.created })
                 list.forEach { a -> observeStatus(a.region) }
             }
 
@@ -77,17 +99,51 @@ class OfflineMaps(ctx: Context) {
     }
 
     private fun update(id: Long, f: (OfflineArea) -> OfflineArea) {
-        _areas.value = _areas.value.map { if (it.id == id) f(it) else it }
+        setAreas(_areas.value.map { if (it.id == id) f(it) else it })
+    }
+
+    /** Mappe offline raggruppate (una voce per mappa). */
+    val packs: StateFlow<List<OfflinePack>> get() = _packs
+    private val _packs = MutableStateFlow<List<OfflinePack>>(emptyList())
+
+    private fun regroup(list: List<OfflineArea>) {
+        _packs.value = list.groupBy { it.pack }.map { (id, rs) ->
+            val first = rs.minByOrNull { it.id }!!
+            OfflinePack(
+                id = id,
+                name = first.meta?.optString("title")?.ifBlank { null } ?: first.name.substringBefore(" · "),
+                kind = first.kind,
+                created = rs.maxOf { it.created },
+                bytes = rs.sumOf { it.bytes },
+                progress = rs.map { it.progress }.average().toFloat(),
+                complete = rs.all { it.complete },
+                downloading = rs.any { it.downloading },
+                meta = first.meta,
+                regions = rs,
+            )
+        }.sortedByDescending { it.created }
     }
 
     /** Scarica l'area visibile per lo stile indicato (stradale chiaro e scuro condividono la base OSM). */
-    fun download(name: String, bounds: LatLngBounds, styleUrl: String, minZoom: Double = 5.0, maxZoom: Double = 14.0, pixelRatio: Float) {
-        val def = OfflineTilePyramidRegionDefinition(styleUrl, bounds, minZoom, maxZoom, pixelRatio)
-        val meta = JSONObject().put("name", name).put("created", System.currentTimeMillis()).toString().toByteArray()
+    fun download(name: String, bounds: LatLngBounds, styleUrl: String, minZoom: Double = 5.0, maxZoom: Double = 14.0, pixelRatio: Float, extra: JSONObject? = null) =
+        create(name, OfflineTilePyramidRegionDefinition(styleUrl, bounds, minZoom, maxZoom, pixelRatio), extra)
+
+    /** Scarica solo i tile che toccano la forma (cerchio, fascia lungo il percorso…). */
+    fun downloadShape(name: String, polys: List<List<com.tachionx.polaris.util.LL>>, styleUrl: String, minZoom: Double, maxZoom: Double, pixelRatio: Float, extra: JSONObject? = null) {
+        val geom = org.maplibre.geojson.MultiPolygon.fromLngLats(polys.map { ring ->
+            listOf(ring.map { org.maplibre.geojson.Point.fromLngLat(it.lon, it.lat) })
+        })
+        create(name, org.maplibre.android.offline.OfflineGeometryRegionDefinition(styleUrl, geom, minZoom, maxZoom, pixelRatio), extra)
+    }
+
+    private fun create(name: String, def: org.maplibre.android.offline.OfflineRegionDefinition, extra: JSONObject?) {
+        val metaObj = (extra?.let { JSONObject(it.toString()) } ?: JSONObject()).put("name", name).put("created", System.currentTimeMillis())
+        val meta = metaObj.toString().toByteArray()
         om.createOfflineRegion(def, meta, object : OfflineManager.CreateOfflineRegionCallback {
             override fun onCreate(offlineRegion: OfflineRegion) {
-                val a = OfflineArea(offlineRegion.id, name, System.currentTimeMillis(), 0f, 0L, false, true, offlineRegion)
-                _areas.value = listOf(a) + _areas.value
+                val a = OfflineArea(offlineRegion.id, name, System.currentTimeMillis(), 0f, 0L, false, true, offlineRegion,
+                    pack = metaObj.optString("pack").ifBlank { offlineRegion.id.toString() }, kind = metaObj.optString("kind").ifBlank { "rect" }, meta = metaObj)
+                setAreas(listOf(a) + _areas.value)
                 offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
                     override fun onStatusChanged(status: OfflineRegionStatus) {
                         val p = if (status.requiredResourceCount > 0) status.completedResourceCount.toFloat() / status.requiredResourceCount else 0f
@@ -112,15 +168,22 @@ class OfflineMaps(ctx: Context) {
         })
     }
 
+    fun deletePack(p: OfflinePack) {
+        p.regions.forEach { delete(it) }
+        com.tachionx.polaris.nav.RouteStore.deletePack(p.id)
+    }
+
     fun delete(a: OfflineArea) {
         a.region.setDownloadState(OfflineRegion.STATE_INACTIVE)
         a.region.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
-            override fun onDelete() { _areas.value = _areas.value.filterNot { it.id == a.id } }
+            override fun onDelete() { setAreas(_areas.value.filterNot { it.id == a.id }) }
             override fun onError(error: String) { _error.value = error }
         })
     }
 
     fun clearError() { _error.value = null }
+
+    @Synchronized private fun setAreas(l: List<OfflineArea>) { _areas.value = l; regroup(l) }
 
     companion object {
         /** Stima approssimativa del numero di tile (per avvisare prima del download). */

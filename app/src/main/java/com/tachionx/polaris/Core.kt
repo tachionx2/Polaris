@@ -95,6 +95,8 @@ object Core {
             if (n > 0) toast(tr("Recuperata una registrazione interrotta: la trovi in Tracce", "Recovered an interrupted recording: see Tracks"))
         }
         com.tachionx.polaris.net.LiveShare.onFriendPoints = { pts -> recorder.onFriendPoints(pts) }
+        com.tachionx.polaris.nav.RouteStore.init(ctx)
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) { resumable.value = com.tachionx.polaris.nav.RouteStore.loadActive() }
         // salvataggio di sicurezza delle registrazioni in corso, ogni 20 s
         scope.launch {
             while (true) {
@@ -121,6 +123,9 @@ object Core {
 
     val country: String get() = where.value?.countryCode ?: ""
     val camerasAllowed: Boolean get() = country !in cameraBanned || settings.value.camerasEverywhere
+
+    /** Navigazione interrotta (app chiusa): si può riprendere anche senza rete. */
+    val resumable = MutableStateFlow<com.tachionx.polaris.nav.SavedRoute?>(null)
 
     /** Nome automatico di una registrazione: attività, chi, data e ora. */
     fun recName(r: com.tachionx.polaris.track.RecSession): String =
