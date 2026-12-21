@@ -35,7 +35,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 enum class Mode { MAP, PREVIEW, NAV, PLAN, HUD }
-enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP, SHARE, RECORD }
+enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP, SHARE, RECORD, FITNESS }
 enum class PickTarget { ORIGIN, DEST, STOP, PIN, PARKING }
 /** Cosa sta cercando l'utente nella scheda di ricerca. */
 enum class SearchFor { DEST, ORIGIN, STOP }
@@ -689,7 +689,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         Core.recorder.stop(r)
         val ended = System.currentTimeMillis()
         val p = settings.value
-        val t0 = r.toTrack(Core.recName(r), p.vehicle.name, ended)
+        val stepsDone = if (r.isMe) r.stepBase?.let { b -> Core.stepCounter.value?.let { (it - b).takeIf { d -> d in 0..500_000 } } } else null
+        val t0 = r.toTrack(Core.recName(r), p.vehicle.name, ended).copy(steps = stepsDone)
         Core.store.deleteDraft(r.id)
         if (r.isMe) map?.setRecorded(emptyList()) else map?.setFriendTrack(emptyList())
         maybeStopService()

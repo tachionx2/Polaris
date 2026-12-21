@@ -107,6 +107,21 @@ fun TrackAnalysisView(track: Track, profile: List<Pair<Double, Double>>, onChang
                 color = pal.textDim, fontSize = 11.sp)
         }
     }
+    // Fitness (se attivo): calorie e passi della sessione
+    val prefs = com.tachionx.polaris.Core.settings.value
+    if (prefs.fitnessOn && st.hasTime && track.subject == null) {
+        val kcal = com.tachionx.polaris.fitness.Fitness.kcalSession(prefs, act, st)
+        val est = com.tachionx.polaris.fitness.Fitness.stepsEstimate(prefs, act, st.distanceM, st.avgMovingKmh)
+        val steps = track.steps ?: est
+        SectionTitle(tr("Fitness", "Fitness"))
+        StatRow {
+            Stat(tr("Calorie", "Calories"), if (kcal > 0) "${kcal.toInt()} kcal" else "—", Modifier.weight(1f))
+            Stat(tr("Passi", "Steps"), steps?.let { (if (track.steps == null) "~" else "") + "%,d".format(it).replace(',', '.') } ?: "—", Modifier.weight(1f))
+            Stat(tr("Cadenza", "Cadence"), steps?.takeIf { st.movingS > 60 }?.let { "${(it / (st.movingS / 60)).toInt()} p/min" } ?: "—", Modifier.weight(1f))
+        }
+        if (!com.tachionx.polaris.fitness.Fitness.profileSet(prefs)) Text(tr("Stime con valori medi: inserisci peso e altezza in Opzioni → Fitness per renderle tue.",
+            "Estimates use average values: set weight and height in Settings → Fitness."), color = pal.textDim, fontSize = 11.sp)
+    }
     SectionTitle(tr("Altitudine", "Elevation"))
     StatRow {
         Stat("Max", st.eleMax?.let { "${it.toInt()} m" } ?: "—", Modifier.weight(1f))

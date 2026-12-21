@@ -291,11 +291,12 @@ fun TracksSheet(vm: MainVm) {
             Pill(tr("Tutte", "All"), selected = filter == null) { filter = null }
             TrackKind.entries.forEach { k -> Pill(k.label, selected = filter == k, emoji = k.emoji) { filter = k } }
         }
-        Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val packs by vm.offline.packs.collectAsState()
             LaunchedEffect(Unit) { vm.offline.refresh() }
             Pill(tr("Mappe offline", "Offline maps") + if (packs.isNotEmpty()) " (${packs.size})" else "", emoji = "🗺️") { vm.open(Sheet.OFFLINE) }
             Pill(tr("Registra", "Record"), emoji = "⏺️") { vm.openRecord() }
+            Pill("Fitness", emoji = "🏃") { vm.open(Sheet.FITNESS) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PrimaryBtn(tr("Nuovo percorso", "New route"), Modifier.weight(1f)) { vm.startPlanner() }

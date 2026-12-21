@@ -501,7 +501,7 @@ fun MainScreen(vm: MainVm) {
 
         // ---------------- SCHEDE ----------------
         if (sheet != Sheet.NONE) {
-            val state = rememberModalBottomSheetState(skipPartiallyExpanded = sheet in listOf(Sheet.SETTINGS, Sheet.DASH, Sheet.TRACK, Sheet.SEARCH, Sheet.ADD_STOP, Sheet.RECORD))
+            val state = rememberModalBottomSheetState(skipPartiallyExpanded = sheet in listOf(Sheet.SETTINGS, Sheet.DASH, Sheet.TRACK, Sheet.SEARCH, Sheet.ADD_STOP, Sheet.RECORD, Sheet.FITNESS))
             ModalBottomSheet(
                 onDismissRequest = { vm.close() }, sheetState = state,
                 containerColor = pal.surfaceHi, contentColor = pal.text,
@@ -523,6 +523,7 @@ fun MainScreen(vm: MainVm) {
                     Sheet.SOS -> SosSheet(vm)
                     Sheet.SHARE -> ShareSheet(vm)
                     Sheet.RECORD -> RecordSheet(vm)
+                    Sheet.FITNESS -> FitnessSheet(vm)
                     Sheet.NONE -> {}
                 }
             }

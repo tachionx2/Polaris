@@ -135,6 +135,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshGps()
+        // fitness: lettura del contapassi all'apertura (storico aggiornato al minuto mentre si guarda)
+        if (Core.settings.value.fitnessOn) com.tachionx.polaris.fitness.Steps.readOnce(this)
     }
 
     override fun onStop() {
@@ -213,6 +215,7 @@ class MainActivity : ComponentActivity() {
                 val w = runCatching { com.tachionx.polaris.net.Geocoder.reverse(Core.location.fix.value?.ll ?: com.tachionx.polaris.util.LL(45.07, 7.68)) }
                 android.util.Log.i("POLAPP", "reverse -> " + w.map { it.road + ", " + it.municipality }.getOrElse { "ERR " + it.message })
             }
+            "fitness" -> vm.open(com.tachionx.polaris.ui.Sheet.FITNESS)
             "recsheet" -> vm.openRecord(u.getQueryParameter("who") == "friend")
             "where" -> Core.speakWhereAmI()
             "live" -> vm.followFriend(u.toString())

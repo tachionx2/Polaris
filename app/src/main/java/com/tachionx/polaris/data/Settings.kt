@@ -77,6 +77,16 @@ data class Prefs(
     val recActivity: String = "",
     val recGate: Boolean = false,
     val shareFast: Boolean = false,
+    // ---- Fitness (facoltativo) ----
+    val fitnessOn: Boolean = false,
+    /** "" non indicato · "M" · "F" */
+    val sex: String = "",
+    val age: Int = 0,
+    val heightCm: Int = 0,
+    val weightKg: Int = 0,
+    val goalSteps: Int = 8000,
+    val goalKm: Int = 0,
+    val goalNotify: Boolean = true,
 )
 
 /** Preferenze persistenti, osservabili come StateFlow. */
@@ -136,6 +146,14 @@ class Settings(ctx: Context) {
             recActivity = sp.getString("recActivity", d.recActivity) ?: "",
             recGate = sp.getBoolean("recGate", d.recGate),
             shareFast = sp.getBoolean("shareFast", d.shareFast),
+            fitnessOn = sp.getBoolean("fitnessOn", d.fitnessOn),
+            sex = sp.getString("sex", d.sex) ?: "",
+            age = sp.getInt("age", d.age),
+            heightCm = sp.getInt("heightCm", d.heightCm),
+            weightKg = sp.getInt("weightKg", d.weightKg),
+            goalSteps = sp.getInt("goalSteps", d.goalSteps),
+            goalKm = sp.getInt("goalKm", d.goalKm),
+            goalNotify = sp.getBoolean("goalNotify", d.goalNotify),
         )
     }
 
@@ -178,6 +196,14 @@ class Settings(ctx: Context) {
             .putString("recActivity", p.recActivity)
             .putBoolean("recGate", p.recGate)
             .putBoolean("shareFast", p.shareFast)
+            .putBoolean("fitnessOn", p.fitnessOn)
+            .putString("sex", p.sex)
+            .putInt("age", p.age)
+            .putInt("heightCm", p.heightCm)
+            .putInt("weightKg", p.weightKg)
+            .putInt("goalSteps", p.goalSteps)
+            .putInt("goalKm", p.goalKm)
+            .putBoolean("goalNotify", p.goalNotify)
             .apply()
     }
 

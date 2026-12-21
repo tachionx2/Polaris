@@ -71,6 +71,8 @@ data class Track(
     val startedAt: Long? = null,
     val endedAt: Long? = null,
     val pausedMs: Long = 0,
+    /** Passi reali dal contapassi del telefono durante la registrazione (se il fitness era attivo). */
+    val steps: Long? = null,
 ) {
     val lls: List<LL> get() = points.map { it.ll }
     val act: Activity? get() = Activity.of(activity)
@@ -111,6 +113,7 @@ data class Track(
         startedAt?.let { o.put("startedAt", it) }
         endedAt?.let { o.put("endedAt", it) }
         if (pausedMs > 0) o.put("pausedMs", pausedMs)
+        steps?.let { o.put("steps", it) }
         return o
     }
 
@@ -195,6 +198,7 @@ data class Track(
                 startedAt = if (o.has("startedAt")) o.optLong("startedAt") else null,
                 endedAt = if (o.has("endedAt")) o.optLong("endedAt") else null,
                 pausedMs = o.optLong("pausedMs", 0),
+                steps = if (o.has("steps")) o.optLong("steps") else null,
             )
         }
     }

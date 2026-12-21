@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -90,6 +91,16 @@ fun SettingsSheet(vm: MainVm) {
 
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 30.dp).verticalScroll(rememberScrollState())) {
         Text(tr("Impostazioni", "Settings"), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+
+        SectionTitle("Fitness")
+        Row(Modifier.fillMaxWidth().clickable { vm.open(Sheet.FITNESS) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("Passi, km, calorie, obiettivi", "Steps, km, calories, goals"), color = pal.text, fontSize = 15.sp)
+                Text(if (p.fitnessOn) tr("Attivo · contapassi letto ogni 30 min", "On · step counter read every 30 min") else tr("Spento (facoltativo)", "Off (optional)"),
+                    color = pal.textDim, fontSize = 12.sp)
+            }
+            Text(tr("Apri", "Open"), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
 
         SectionTitle(tr("Lingua", "Language"))
         Choice(listOf(false, true), p.english, { if (it) "English" else "Italiano" }, { if (it) "🇬🇧" else "🇮🇹" }) { e -> up { it.copy(english = e) } }

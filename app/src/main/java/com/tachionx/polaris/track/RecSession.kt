@@ -51,6 +51,8 @@ class RecSession(
     private var gateMinT = 0L
 
     val activity: Activity get() = sport.profile
+    /** Contapassi all'inizio (solo per me stesso, se il fitness è attivo). */
+    @Volatile var stepBase: Long? = null
     val isMe get() = subject == null
     val size get() = synchronized(buf) { buf.size }
 
