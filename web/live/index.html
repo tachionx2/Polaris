@@ -59,13 +59,13 @@
     ago:m=>`aggiornato ${m} min fa`, now:'aggiornato ora', lost:'Segnale assente da', ended:'Condivisione terminata',
     arrive:'Arrivo', inmin:m=>`tra ${m} min`, to:'verso', left:'mancano', speed:'velocità', bad:'Link non valido o incompleto.',
     stopped:'fermo', mins:'min',
-    getA:'Segui gli amici direttamente nell\'app, gratis', getBtn:'Scarica Polaris', getI:'Polaris arriva presto anche su iPhone'
+    getA:'App gratuita', getBtn:'Scarica Polaris', getI:'Polaris arriva presto anche su iPhone'
   } : {
     go:'Get directions', app:'Open in Polaris', wait:'Waiting for location…', conn:'Connecting…', live:'Live',
     ago:m=>`updated ${m} min ago`, now:'updated now', lost:'No signal for', ended:'Sharing ended',
     arrive:'Arrival', inmin:m=>`in ${m} min`, to:'to', left:'left', speed:'speed', bad:'Invalid or incomplete link.',
     stopped:'stopped', mins:'min',
-    getA:'Follow friends right in the app, free', getBtn:'Get Polaris', getI:'Polaris for iPhone is coming soon'
+    getA:'Free app', getBtn:'Get Polaris', getI:'Polaris for iPhone is coming soon'
   };
   document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
   const $ = id => document.getElementById(id);
@@ -117,6 +117,8 @@
     last = p;
     const ll = [p.lat, p.lon];
     if (!marker) marker = L.marker(ll, { icon: meIcon(p.brg) }).addTo(map); else { marker.setLatLng(ll); marker.setIcon(meIcon(p.brg)); }
+    // punti intermedi (tr: [lat, lon, ms prima, km/h, quota]) per una traccia fedele
+    if (Array.isArray(p.tr)) p.tr.slice().sort((a, b) => b[2] - a[2]).forEach(q => { if (q[2] > 0) trail.addLatLng([q[0], q[1]]); });
     trail.addLatLng(ll);
     if (p.dlat != null) { if (!dest) dest = L.marker([p.dlat, p.dlon], { icon: flagIcon }).addTo(map); else dest.setLatLng([p.dlat, p.dlon]); }
     if (!centered) { centered = true; dest ? map.fitBounds(L.latLngBounds([ll, dest.getLatLng()]).pad(.3)) : map.setView(ll, 15); }
