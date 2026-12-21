@@ -49,7 +49,11 @@ object OfflineData {
     private val _status = MutableStateFlow<Map<String, DataStatus>>(emptyMap())
     val status: StateFlow<Map<String, DataStatus>> = _status
 
-    private val SERVERS = listOf("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
+    private val SERVERS = listOf(
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    )
 
     const val FULL = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|track|path|footway|cycleway|pedestrian|steps|bridleway"
     const val MEDIUM = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link"
@@ -66,6 +70,12 @@ object OfflineData {
                 false, meta.optString("level"), meta.optInt("nodes"), meta.optInt("places"), dirSize(d))
         }
         _status.value = m
+        // riprende da solo i download interrotti (app chiusa, rete assente, server occupato)
+        val pending = m.filterValues { !it.done }.keys.toList()
+        if (pending.isNotEmpty()) scope.launch {
+            delay(15_000)
+            for (p in pending) { while (!Http.online()) delay(30_000); if (_status.value[p]?.running != true) start(p) }
+        }
     }
 
     fun dir(pack: String) = File(root, pack)
@@ -149,12 +159,14 @@ object OfflineData {
                     if (!isActive) return@launch
                     val bbox = String.format(java.util.Locale.US, "%.5f,%.5f,%.5f,%.5f", c[0], c[1], c[2], c[3])
                     val q1 = "[out:json][timeout:180];way[\"highway\"~\"^($roads)$\"][\"service\"!~\"parking_aisle|driveway|drive-through\"][\"area\"!=\"yes\"]($bbox);out body qt;>;out skel qt;"
-                    query(q1) { r -> b.read(r) }
+                    val waitMsg: (String) -> Unit = { m -> set(pack) { it.copy(error = null, level = meta.optString("level") + " · " + m) } }
+                    query(q1, waitMsg) { r -> b.read(r) }
                     val poi = if (roads == FULL) "nwr[\"name\"][\"amenity\"]($bbox);nwr[\"name\"][\"tourism\"]($bbox);nwr[\"name\"][\"shop\"]($bbox);nwr[\"name\"][\"leisure\"]($bbox);nwr[\"name\"][\"historic\"]($bbox);nwr[\"name\"][\"natural\"~\"peak|beach|bay|cape|volcano|spring\"]($bbox);"
                     else "nwr[\"name\"][\"amenity\"~\"^(fuel|hospital|pharmacy|police|charging_station|parking|townhall)$\"]($bbox);nwr[\"name\"][\"tourism\"]($bbox);"
                     val q2 = "[out:json][timeout:180];(node[\"place\"~\"^(city|town|village|hamlet|suburb|quarter|neighbourhood|locality|isolated_dwelling|island)$\"]($bbox);$poi" +
                         (if (addr) "nwr[\"addr:housenumber\"][\"addr:street\"]($bbox);" else "") + ");out tags center qt;"
-                    query(q2) { r -> idx.read(r) }
+                    query(q2, waitMsg) { r -> idx.read(r) }
+                    set(pack) { it.copy(level = meta.optString("level")) }
                     if (b.nodeCount > 3_000_000) throw IOException(tr("Area troppo grande per i percorsi offline", "Area too large for offline routing"))
                     set(pack) { it.copy(progress = (i + 1f) / cells.size * 0.95f, nodes = b.nodeCount, places = idx.size) }
                     delay(300) // rispetto per il server pubblico
@@ -177,21 +189,39 @@ object OfflineData {
         }
     }
 
-    /** Interroga Overpass in streaming (niente JSON enorme in memoria), con ripetizioni e server di riserva. */
-    private suspend fun query(q: String, read: (JsonReader) -> Unit) {
+    /**
+     * Interroga Overpass in streaming (niente JSON enorme in memoria). Rispetto dei server pubblici:
+     * una richiesta alla volta, attese crescenti quando sono occupati, server alternativi.
+     * Le pagine d'errore (HTML/testo, anche con HTTP 200) sono riconosciute e ritentate.
+     */
+    private suspend fun query(q: String, onWait: (String) -> Unit = {}, read: (JsonReader) -> Unit) {
         var last: Exception? = null
-        for (attempt in 0 until 4) {
+        var wait = 4_000L
+        for (attempt in 0 until 10) {
             val url = SERVERS[attempt % SERVERS.size]
             try {
                 val req = Request.Builder().url(url).post(FormBody.Builder().add("data", q).build()).build()
                 Http.client.newBuilder().readTimeout(200, java.util.concurrent.TimeUnit.SECONDS).build().newCall(req).execute().use { r ->
-                    if (!r.isSuccessful) throw IOException("Overpass HTTP ${r.code}")
-                    JsonReader(r.body!!.charStream()).use { read(it) }
+                    val body = r.body ?: throw IOException("Overpass: risposta vuota")
+                    val br = java.io.BufferedReader(body.charStream(), 1 shl 16)
+                    br.mark(4096)
+                    val head = CharArray(4096).let { buf -> val n = br.read(buf); if (n > 0) String(buf, 0, n) else "" }
+                    br.reset()
+                    if (!r.isSuccessful || !head.trimStart().startsWith("{")) {
+                        val msg = Regex("Error</strong>:([^<]*)").find(head)?.groupValues?.get(1)?.trim()
+                            ?: head.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("#")?.trim() ?: "HTTP ${r.code}"
+                        throw IOException("Overpass ${r.code}: ${msg.take(80)}")
+                    }
+                    JsonReader(br).use { read(it) }
                 }
                 return
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 last = e
-                delay(2_000L * (attempt + 1))
+                onWait(tr("server occupato, riprovo…", "server busy, retrying…"))
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(90_000L)
             }
         }
         throw last ?: IOException("Overpass")

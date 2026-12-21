@@ -126,7 +126,7 @@ shot 16_speed_map
 # 3c) Percorsi e ricerca senza rete: scarica un cerchio di 1,5 km, poi spegne la rete
 fix 45.0703 7.6869; deep "polaris://zoom?z=14"; sleep 4
 deep "polaris://offarea?r=1800\&lat=45.0670\&lon=7.6830"; sleep 5
-for k in $(seq 1 40); do adb logcat -d | grep -qE "offline data (done|error)" && break; sleep 8; done
+for k in $(seq 1 60); do adb logcat -d | grep -qE "offline data (done|error)" && break; sleep 8; done
 deep "polaris://sheet?name=OFFLINE"; sleep 4
 adb shell input swipe 540 1900 540 600 400; sleep 2
 shot 17_offline_list
