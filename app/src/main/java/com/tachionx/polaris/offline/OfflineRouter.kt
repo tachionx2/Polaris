@@ -116,9 +116,17 @@ object OfflineRouter {
     /** Nome della strada più vicina (per "Dove sono" senza rete). */
     fun nearestRoad(p: OfflineData.Pack, ll: LL): String? {
         val g = graphOf(p) ?: return null
-        val i = nearestNode(g, ll, Mode.FOOT, Vehicle.FOOT).takeIf { it >= 0 } ?: return null
-        for (e in g.off[i] until g.off[i + 1]) { val nm = g.name[g.way[e]]; if (nm >= 0) return g.names[nm] }
-        return null
+        // nodo più vicino che appartiene a una strada con nome (entro ~300 m)
+        val la = (ll.lat * 1e6).toInt(); val lo = (ll.lon * 1e6).toInt()
+        val k = Math.cos(Math.toRadians(ll.lat))
+        var best = -1; var bd = Long.MAX_VALUE; var bestName = -1
+        for (i in 0 until g.n) {
+            val dy = (g.lat[i] - la).toLong(); val dx = ((g.lon[i] - lo) * k).toLong()
+            val d = dx * dx + dy * dy
+            if (d >= bd) continue
+            for (e in g.off[i] until g.off[i + 1]) { val nm = g.name[g.way[e]]; if (nm >= 0) { bd = d; best = i; bestName = nm; break } }
+        }
+        return if (best >= 0 && Geo.dist(ll, g.ll(best)) < 300) g.names[bestName] else null
     }
 
     /** Percorso tra più punti (tappe), o null se nessuna mappa offline li copre o non sono collegati. */

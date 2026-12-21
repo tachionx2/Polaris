@@ -101,7 +101,29 @@ object OfflineSearch {
                 if (found.size > 4000) break
             }
         }
-        return found.sortedBy { it.first }.map { it.second }.distinctBy { it.name + "|" + (it.ll.lat * 500).toInt() + "|" + (it.ll.lon * 500).toInt() }.take(limit)
+        // stessa via spezzata in più tratti (o in più mappe): una sola voce entro 1,5 km
+        val out = ArrayList<Place>()
+        for (pl in found.sortedBy { it.first }.map { it.second }) {
+            if (out.any { o -> o.name == pl.name && o.kind == pl.kind && Geo.dist(o.ll, pl.ll) < (if (pl.kind == "street") 1500.0 else 120.0) }) continue
+            out.add(pl)
+            if (out.size >= limit) break
+        }
+        // località per le vie e i civici ("Via Po · Torino")
+        return out.map { pl -> if ((pl.kind == "street" || pl.kind == "addr") && !pl.detail.contains(",")) townNear(pl.ll)?.let { t -> pl.copy(detail = listOf(pl.detail, t).filter { it.isNotBlank() }.joinToString(" · ")) } ?: pl else pl }
+    }
+
+    private fun townNear(ll: LL): String? {
+        var town: String? = null; var best = Double.MAX_VALUE
+        for (p in OfflineData.readyPacks()) {
+            val x = idx(p) ?: continue
+            for (i in x.kind.indices) {
+                val k = x.kind[i]
+                if (k != "place:city" && k != "place:town" && k != "place:village" && k != "place:suburb") continue
+                val d = Geo.dist(ll, LL(x.lat[i], x.lon[i])) * when (k) { "place:city" -> 0.4; "place:town" -> 0.6; "place:village" -> 0.8; else -> 1.0 }
+                if (d < best) { best = d; town = x.name[i] }
+            }
+        }
+        return town
     }
 
     /** Strada più vicina (dal grafo) e località più vicina (dall'indice). */
