@@ -84,8 +84,14 @@ fun OfflineSheet(vm: MainVm) {
     }
     LaunchedEffect(preview) { vm.map?.setOfflinePreview(preview) }
     DisposableEffect(Unit) { onDispose { vm.map?.setOfflinePreview(emptyList()) } }
-    LaunchedEffect(mode, src) {
-        if (mode == 1 && src != null) vm.map?.fit(src.line, bottomPx = (ctx.resources.displayMetrics.heightPixels * 0.55).toInt())
+    // inquadra tutta la forma (fascia del percorso o cerchio) nella parte di mappa visibile sopra la scheda
+    val bottom = (ctx.resources.displayMetrics.heightPixels * 0.55).toInt()
+    LaunchedEffect(mode, bufKm, src) {
+        if (mode == 1 && src != null) vm.map?.fit(OfflineShapes.corridor(src.line, bufKm * 1000.0).flatten(), padPx = 60, bottomPx = bottom)
+    }
+    LaunchedEffect(mode, circle, radiusKm) {
+        val m = vm.map
+        if (mode == 0 && circle && m != null) m.fit(OfflineShapes.circle(m.center(), radiusKm * 1000.0), padPx = 60, bottomPx = bottom)
     }
 
     val tiles = remember(preview, detail, mode) {
