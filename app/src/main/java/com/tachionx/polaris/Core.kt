@@ -143,7 +143,13 @@ object Core {
         // Dove sono (comune) ogni ~1,5 km
         if (lastWhereAt == null || Geo.dist(lastWhereAt!!, f.ll) > 1500) {
             lastWhereAt = f.ll
-            scope.launch { runCatching { Geocoder.reverse(f.ll) }.onSuccess { where.value = it } }
+            scope.launch {
+                runCatching { Geocoder.reverse(f.ll) }.onSuccess { w ->
+                    // senza rete il risultato offline non ha Paese/provincia: tieni quelli noti
+                    val old = where.value
+                    where.value = if (w.countryCode == null && old != null) w.copy(countryCode = old.countryCode, country = old.country, region = old.region, province = w.province ?: old.province) else w
+                }
+            }
         }
         // Autovelox: aggiorna le celle ogni ~5 km
         if (p.cameraAlerts && (lastCamAt == null || Geo.dist(lastCamAt!!, f.ll) > 5000)) {
