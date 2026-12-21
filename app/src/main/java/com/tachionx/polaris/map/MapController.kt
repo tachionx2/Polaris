@@ -58,61 +58,92 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
 
     private fun dp(v: Float) = v * density
 
+    /** Spessore che segue lo zoom: sottile da lontano, pieno da vicino (base = valore a zoom 16). */
+    private fun zw(base: Float): Expression = Expression.interpolate(
+        Expression.exponential(1.5f), Expression.zoom(),
+        Expression.stop(4, dp(base * 0.22f)),
+        Expression.stop(9, dp(base * 0.38f)),
+        Expression.stop(13, dp(base * 0.65f)),
+        Expression.stop(16, dp(base)),
+        Expression.stop(19, dp(base * 1.5f)),
+    )
+
+    /** Raggio per ruolo (inizio/fine/selezionato/intermedio) scalato con lo zoom. */
+    private fun roleRadius(mid: Float, startEnd: Float, sel: Float): Expression {
+        fun m(k: Float) = Expression.match(
+            Expression.get("role"), Expression.literal(dp(mid * k)),
+            Expression.stop("start", dp(startEnd * k)), Expression.stop("end", dp(startEnd * k)), Expression.stop("sel", dp(sel * k)),
+        )
+        return Expression.interpolate(
+            Expression.linear(), Expression.zoom(),
+            Expression.stop(5, m(0.30f)), Expression.stop(10, m(0.45f)), Expression.stop(14, m(0.8f)),
+            Expression.stop(16, m(1f)), Expression.stop(19, m(1.25f)),
+        )
+    }
+
+    private fun zIcon(): Expression = Expression.interpolate(
+        Expression.linear(), Expression.zoom(),
+        Expression.stop(5, 0.55f), Expression.stop(11, 0.75f), Expression.stop(15, 1.0f),
+    )
+
     private fun install(st: Style, pal: MapPalette) {
         st.addImage("puck-arrow", arrowBitmap(pal.puck, pal.puckHalo))
         st.addImage("camera", cameraBitmap(pal.camera))
         st.addImage("parking", parkingBitmap())
         st.addImage("pin", pinBitmap(pal.route))
-        listOf("alt", "route", "maneuver", "rec", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "puck", "marker", "anchor")
+        listOf("alt", "route", "maneuver", "rec", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
         fun add(l: Layer) = st.addLayer(l)
         add(LineLayer("alt-l", "alt").withProperties(
-            P.lineColor(pal.routeAlt), P.lineWidth(dp(2.5f)), P.lineOpacity(0.85f),
+            P.lineColor(pal.routeAlt), P.lineWidth(zw(4f)), P.lineOpacity(0.85f),
             P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(LineLayer("follow-l", "follow").withProperties(
-            P.lineColor(pal.follow), P.lineWidth(dp(4f)), P.lineOpacity(0.85f),
+            P.lineColor(pal.follow), P.lineWidth(zw(5f)), P.lineOpacity(0.85f),
             P.lineDasharray(arrayOf(1.5f, 1.2f)), P.lineCap(Property.LINE_CAP_ROUND)))
         add(LineLayer("route-casing", "route").withProperties(
-            P.lineColor(pal.routeCasing), P.lineWidth(dp(9f)),
+            P.lineColor(pal.routeCasing), P.lineWidth(zw(10f)),
             P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(LineLayer("route-l", "route").withProperties(
-            P.lineColor(pal.route), P.lineWidth(dp(6f)),
+            P.lineColor(pal.route), P.lineWidth(zw(6.5f)),
             P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(LineLayer("maneuver-casing", "maneuver").withProperties(
-            P.lineColor(pal.routeCasing), P.lineWidth(dp(11f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+            P.lineColor(pal.routeCasing), P.lineWidth(zw(12f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(LineLayer("maneuver-l", "maneuver").withProperties(
-            P.lineColor(0xFFFFFFFF.toInt()), P.lineWidth(dp(6f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+            P.lineColor(0xFFFFFFFF.toInt()), P.lineWidth(zw(6.5f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(LineLayer("rec-l", "rec").withProperties(
-            P.lineColor(pal.track), P.lineWidth(dp(4f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+            P.lineColor(pal.track), P.lineWidth(zw(5f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(LineLayer("planned-l", "planned").withProperties(
-            P.lineColor(pal.planned), P.lineWidth(dp(4f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
+            P.lineColor(pal.planned), P.lineWidth(zw(5f)), P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(CircleLayer("planned-p", "planned-pts").withProperties(
-            P.circleRadius(Expression.match(Expression.get("role"), Expression.literal(dp(5.5f)),
-                Expression.stop("start", dp(8f)), Expression.stop("end", dp(8f)), Expression.stop("sel", dp(10f)))),
+            P.circleRadius(roleRadius(5.5f, 8f, 10f)),
             P.circleColor(Expression.match(Expression.get("role"), Expression.color(0xFFFFFFFF.toInt()),
                 Expression.stop("start", Expression.color(0xFF2E9E57.toInt())),
                 Expression.stop("end", Expression.color(0xFFD8473F.toInt())),
                 Expression.stop("sel", Expression.color(0xFFFFC233.toInt())))),
-            P.circleStrokeColor(pal.planned), P.circleStrokeWidth(dp(2.5f))))
+            P.circleStrokeColor(pal.planned), P.circleStrokeWidth(zw(2.5f))))
         add(CircleLayer("pois-c", "pois").withProperties(
-            P.circleRadius(dp(7f)), P.circleColor(pal.poi), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(2f))))
+            P.circleRadius(zw(7f)), P.circleColor(pal.poi), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(2f))))
         add(SymbolLayer("cameras-s", "cameras").withProperties(
             P.iconImage("camera"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
             P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(),
                 Expression.stop(9, 0.45f), Expression.stop(14, 0.75f), Expression.stop(17, 1.0f)))).withProperties(P.iconOpacity(0.95f)))
         add(CircleLayer("stops-c", "stops").withProperties(
-            P.circleRadius(Expression.match(Expression.get("role"), Expression.literal(dp(7f)), Expression.stop("end", dp(9f)))),
+            P.circleRadius(roleRadius(7f, 9f, 9f)),
             P.circleColor(Expression.match(Expression.get("role"), Expression.color(pal.stop),
                 Expression.stop("start", Expression.color(0xFF2E9E57.toInt())),
                 Expression.stop("end", Expression.color(0xFFD8473F.toInt())))),
-            P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(3f))))
+            P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(3f))))
         add(SymbolLayer("marker-s", "marker").withProperties(
-            P.iconImage("pin"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM)))
+            P.iconImage("pin"), P.iconSize(zIcon()), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM)))
         add(CircleLayer("anchor-c", "anchor").withProperties(
-            P.circleRadius(dp(6f)), P.circleColor(0xFFE5484D.toInt()), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(dp(2f))))
+            P.circleRadius(zw(6f)), P.circleColor(0xFFE5484D.toInt()), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(2f))))
         add(SymbolLayer("parking-s", "parking").withProperties(
-            P.iconImage("parking"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM)))
+            P.iconImage("parking"), P.iconSize(zIcon()), P.iconAllowOverlap(true), P.iconIgnorePlacement(true), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM)))
+        add(CircleLayer("friend-halo", "friend").withProperties(
+            P.circleRadius(zw(16f)), P.circleColor(0xFF7B4FD6.toInt()), P.circleOpacity(0.22f)))
+        add(CircleLayer("friend-c", "friend").withProperties(
+            P.circleRadius(zw(8f)), P.circleColor(0xFF7B4FD6.toInt()), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(3f))))
         add(CircleLayer("puck-acc", "puck").withProperties(
             P.circleRadius(Expression.get("accPx")), P.circleColor(pal.puck), P.circleOpacity(0.12f)))
         add(SymbolLayer("puck-s", "puck").withProperties(
@@ -216,6 +247,7 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
     fun setMarker(ll: LL?) = set("marker", points(listOfNotNull(ll)))
     fun setAnchor(ll: LL?) = set("anchor", points(listOfNotNull(ll)))
     fun setParking(ll: LL?) = set("parking", points(listOfNotNull(ll)))
+    fun setFriend(ll: LL?) = set("friend", points(listOfNotNull(ll)))
 
     fun setPuck(ll: LL?, bearing: Float?, accuracyM: Float) {
         lastPuck[0] = ll; lastPuck[1] = bearing; lastPuck[2] = accuracyM

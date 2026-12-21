@@ -109,7 +109,7 @@ fun DashSheet(vm: MainVm) {
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill(tr("Dimmi dove sono", "Tell me where I am"), emoji = "🔊") { Core.speakWhereAmI() }
-            Pill(tr("Condividi", "Share"), emoji = "📤") { Actions.sharePosition(ctx) }
+            Pill(tr("Condividi", "Share"), emoji = "📤") { vm.openShare(null) }
         }
 
         SectionTitle(tr("Viaggio", "Trip"))

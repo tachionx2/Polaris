@@ -103,7 +103,7 @@ object Core {
     }
 
     val country: String get() = where.value?.countryCode ?: ""
-    val camerasAllowed: Boolean get() = country !in cameraBanned
+    val camerasAllowed: Boolean get() = country !in cameraBanned || settings.value.camerasEverywhere
 
     private fun onFix(f: Fix) {
         recorder.onFix(f)
@@ -172,7 +172,7 @@ object Core {
                 val dir = c.direction
                 if (dir != null && Math.abs(Geo.angleDiff(heading, dir)) > 70) continue
             }
-            if (best == null || d < best.distanceM) best = CameraAlert(c, d, country in cameraZoneOnly)
+            if (best == null || d < best.distanceM) best = CameraAlert(c, d, country in cameraZoneOnly && !p.camerasEverywhere)
         }
         cameraAlert.value = best
         best?.let { a ->
@@ -262,6 +262,22 @@ object Core {
             f.altitude?.let { parts.add(tr("quota ${it.toInt()} metri", "altitude ${it.toInt()} meters")) }
             voice.say(parts.joinToString(", ").ifBlank { tr("Posizione non disponibile", "Position not available") }, urgent = true, force = true)
         }
+    }
+
+    /** Istantanea per la condivisione live: posizione, velocità e dati del viaggio in corso. */
+    fun liveSnapshot(): com.tachionx.polaris.net.LivePosition? {
+        val f = location.fix.value ?: return null
+        val n = nav.state.value
+        val dest = if (n.active) n.stops.lastOrNull() else null
+        return com.tachionx.polaris.net.LivePosition(
+            name = settings.value.shareName.ifBlank { tr("Un amico", "A friend") },
+            ll = f.ll, speedKmh = f.kmh.toDouble(), bearing = f.bearing?.toDouble(), accuracy = f.accuracy.toDouble(),
+            time = f.time,
+            dest = dest?.ll, destName = dest?.name,
+            etaMillis = if (n.active) n.etaMillis else null,
+            remainingM = if (n.active) n.remainingM else null,
+            active = !(n.arrived),
+        )
     }
 
     fun toast(msg: String) {

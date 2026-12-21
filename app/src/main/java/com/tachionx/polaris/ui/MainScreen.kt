@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -107,6 +108,9 @@ fun MainScreen(vm: MainVm) {
     val mapBearing by vm.mapBearing.collectAsState()
     val navNorthUp by vm.navNorthUp.collectAsState()
     val parkingSpot by vm.parkingSpot.collectAsState()
+    val liveSession by com.tachionx.polaris.net.LiveShare.session.collectAsState()
+    val friend by com.tachionx.polaris.net.LiveShare.friend.collectAsState()
+    val followingFriend by com.tachionx.polaris.net.LiveShare.following.collectAsState()
     // Bussola attiva mentre l'app è visibile: orienta il puntatore anche da fermi / a piedi
     androidx.compose.runtime.DisposableEffect(Unit) {
         Core.compass.start()
@@ -181,11 +185,22 @@ fun MainScreen(vm: MainVm) {
             vm.map?.setManeuver(nav.route, nav.next?.begin?.takeIf { nav.active })
         }
     }
-    LaunchedEffect(cameras, p.cameraAlerts, ready, where?.countryCode) {
+    LaunchedEffect(cameras, p.cameraAlerts, p.camerasEverywhere, ready, where?.countryCode) {
         vm.map?.setCameras(if (p.cameraAlerts && Core.camerasAllowed) cameras else emptyList())
     }
     LaunchedEffect(recPts.size, ready) { vm.map?.setRecorded(recPts.map { it.ll }) }
     LaunchedEffect(parkingSpot, ready) { vm.map?.setParking(parkingSpot) }
+    var friendCentered by remember { mutableStateOf(false) }
+    LaunchedEffect(friend, followingFriend, ready) {
+        vm.map?.setFriend(if (followingFriend) friend?.ll else null)
+        val fr = friend
+        if (!followingFriend) friendCentered = false
+        else if (fr != null && !friendCentered && fr.ll.lat != 0.0) {
+            friendCentered = true
+            val me = fix?.ll
+            if (me != null) vm.map?.fit(listOf(me, fr.ll), padPx = 180, bottomPx = 300) else vm.map?.moveTo(fr.ll, 15.0)
+        }
+    }
     LaunchedEffect(nav.arrived) { if (nav.arrived) { delay(8000); if (Core.nav.state.value.arrived) vm.endNav() } }
 
     PolarisTheme(pal) {
@@ -214,7 +229,7 @@ fun MainScreen(vm: MainVm) {
                     }
                     Mode.MAP -> {
                         Row(
-                            Modifier.fillMaxWidth().satin(pal, RoundedCornerShape(26.dp)).clickable { vm.onQuery(""); vm.open(Sheet.SEARCH) }
+                            Modifier.fillMaxWidth().satin(pal, RoundedCornerShape(26.dp)).clickable { vm.openSearch(SearchFor.DEST) }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -253,6 +268,45 @@ fun MainScreen(vm: MainVm) {
                                 color = if (tf.offM > p.offTrackMeters) pal.danger else pal.textDim, fontSize = 12.sp)
                         }
                         Icon(Icons.Filled.Close, null, tint = pal.textDim, modifier = Modifier.clickable { vm.stopFollow() })
+                    }
+                }
+                liveSession?.let { ls ->
+                    Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.openShare(null) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("📡", fontSize = 16.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(tr("Posizione condivisa in tempo reale", "Sharing live location") +
+                            (ls.until?.let { " · " + tr("fino alle ", "until ") + Geo.formatClock(it) } ?: if (ls.untilArrival) tr(" · fino all'arrivo", " · until arrival") else ""),
+                            color = pal.text, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                        Icon(Icons.Filled.Close, tr("Interrompi", "Stop"), tint = pal.danger, modifier = Modifier.clickable { vm.stopLive() })
+                    }
+                }
+                if (followingFriend) {
+                    val fr = friend
+                    Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(12.dp).clip(CircleShape).background(Color(0xFF7B4FD6)))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f).clickable { fr?.let { vm.followUser.value = false; vm.map?.moveTo(it.ll, 15.5) } }) {
+                            if (fr == null) Text(tr("In attesa della posizione dell'amico…", "Waiting for friend's location…"), color = pal.text, fontSize = 13.sp)
+                            else {
+                                val ageS = (System.currentTimeMillis() - fr.time) / 1000
+                                Text(fr.name + if (!fr.active) tr(" · condivisione terminata", " · sharing ended") else "", color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                                val parts = ArrayList<String>()
+                                fix?.let { parts.add(Geo.formatDist(Geo.dist(it.ll, fr.ll)) + tr(" da te", " from you")) }
+                                fr.etaMillis?.let { e ->
+                                    val mins = ((e - System.currentTimeMillis()) / 60000).coerceAtLeast(0)
+                                    parts.add(tr("arriva ", "arrives ") + Geo.formatClock(e) + " ($mins min)" + (fr.destName?.let { tr(" a ", " at ") + it } ?: ""))
+                                }
+                                if (fr.speedKmh > 3) parts.add("${fr.speedKmh.toInt()} km/h")
+                                parts.add(if (ageS < 60) tr("ora", "now") else tr("${ageS / 60} min fa", "${ageS / 60} min ago"))
+                                Text(parts.joinToString(" · "), color = pal.textDim, fontSize = 12.sp, maxLines = 2)
+                            }
+                        }
+                        if (fr != null) Text(tr("Vai", "Go"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.navigateToFriend() }.padding(8.dp))
+                        Icon(Icons.Filled.Close, tr("Smetti di seguire", "Stop following"), tint = pal.textDim,
+                            modifier = Modifier.clickable { com.tachionx.polaris.net.LiveShare.unfollow() })
                     }
                 }
                 if (fatigue) {
@@ -304,6 +358,8 @@ fun MainScreen(vm: MainVm) {
                     if (mode == Mode.NAV) RoundBtn(if (p.voice) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, tr("Voce", "Voice")) {
                         vm.settings.update { it.copy(voice = !it.voice) }
                     }
+                    if (mode == Mode.NAV) RoundBtn(Icons.Filled.Share, tr("Condividi posizione live", "Share live location"),
+                        tint = if (liveSession != null) pal.accent else null) { vm.openShare(null) }
                     if (mode != Mode.PLAN || !follow) {
                         // Posizione attuale: sempre disponibile; evidenziato quando la mappa ti segue
                         val following = follow && !overview
@@ -420,6 +476,7 @@ fun MainScreen(vm: MainVm) {
                     Sheet.OFFLINE -> OfflineSheet(vm)
                     Sheet.SETTINGS -> SettingsSheet(vm)
                     Sheet.SOS -> SosSheet(vm)
+                    Sheet.SHARE -> ShareSheet(vm)
                     Sheet.NONE -> {}
                 }
             }
@@ -451,6 +508,8 @@ fun MainScreen(vm: MainVm) {
             )
         }
         LaunchedEffect(gpsOn, denied) { if (gpsOn && !denied) gpsDismissed = false }
+        val gpsPrompt by vm.gpsPrompt.collectAsState()
+        LaunchedEffect(gpsPrompt) { if (gpsPrompt > 0) gpsDismissed = false }
 
         // Possibile incidente: conto alla rovescia
         if (crash != null) CrashDialog(

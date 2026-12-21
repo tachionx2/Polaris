@@ -116,9 +116,15 @@ fun SettingsSheet(vm: MainVm) {
 
         SectionTitle(tr("Autovelox e limiti", "Speed cameras & limits"))
         Toggle(tr("Avvisi autovelox, tutor, T-red", "Speed, average-speed & red-light cameras"),
-            tr("Dati OpenStreetMap aggiornati di continuo. Disattivati per legge in Svizzera e Germania; in Francia solo 'zone di controllo'.",
-                "Continuously updated OpenStreetMap data. Disabled by law in Switzerland and Germany; France shows 'danger zones' only."),
+            tr("Dati OpenStreetMap aggiornati di continuo, in tutta Europa e nel mondo.",
+                "Continuously updated OpenStreetMap data, across Europe and worldwide."),
             p.cameraAlerts) { v -> up { it.copy(cameraAlerts = v) } }
+        if (p.cameraAlerts) Toggle(
+            tr("Avvisi completi in tutti i Paesi", "Full alerts in every country"),
+            tr("Mostra e annuncia autovelox anche in Svizzera e Germania (dove l'uso alla guida è vietato e sanzionato) e con distanza esatta in Francia. La responsabilità è tua.",
+                "Show and announce cameras also in Switzerland and Germany (where use while driving is banned and fined) and with exact distance in France. Your responsibility."),
+            p.camerasEverywhere,
+        ) { v -> up { it.copy(camerasEverywhere = v) } }
         if (p.cameraAlerts) SliderRow(tr("Distanza di preavviso", "Warning distance"), p.cameraAlertMeters.toFloat(), 200f..1500f, 12, { "${it.toInt()} m" }) { v -> up { it.copy(cameraAlertMeters = v.toInt()) } }
         Toggle(tr("Segnale acustico oltre il limite", "Beep above the limit"), value = p.speedLimitBeep) { v -> up { it.copy(speedLimitBeep = v) } }
         SliderRow(tr("Tolleranza", "Tolerance"), p.speedTolerance.toFloat(), 0f..15f, 14, { "+${it.toInt()} km/h" }) { v -> up { it.copy(speedTolerance = v.toInt()) } }

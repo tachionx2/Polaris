@@ -67,6 +67,10 @@ data class Prefs(
     val keepScreenOn: Boolean = true,
     val offTrackMeters: Int = 60,
     val english: Boolean = false,
+    /** Avvisi autovelox completi anche dove la legge li limita (CH, DE, FR): scelta e responsabilità dell'utente. */
+    val camerasEverywhere: Boolean = false,
+    /** Nome mostrato a chi segue la tua posizione in tempo reale. */
+    val shareName: String = "",
 )
 
 /** Preferenze persistenti, osservabili come StateFlow. */
@@ -120,6 +124,8 @@ class Settings(ctx: Context) {
             keepScreenOn = sp.getBoolean("keepScreenOn", d.keepScreenOn),
             offTrackMeters = sp.getInt("offTrackMeters", d.offTrackMeters),
             english = sp.getBoolean("english", d.english),
+            camerasEverywhere = sp.getBoolean("camerasEverywhere", d.camerasEverywhere),
+            shareName = sp.getString("shareName", d.shareName) ?: "",
         )
     }
 
@@ -156,6 +162,8 @@ class Settings(ctx: Context) {
             .putBoolean("keepScreenOn", p.keepScreenOn)
             .putInt("offTrackMeters", p.offTrackMeters)
             .putBoolean("english", p.english)
+            .putBoolean("camerasEverywhere", p.camerasEverywhere)
+            .putString("shareName", p.shareName)
             .apply()
     }
 

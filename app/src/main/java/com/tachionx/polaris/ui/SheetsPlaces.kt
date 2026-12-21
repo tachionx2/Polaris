@@ -103,20 +103,48 @@ fun SearchSheet(vm: MainVm) {
     val q by vm.query.collectAsState()
     val res by vm.results.collectAsState()
     val busy by vm.searching.collectAsState()
+    val target by vm.searchFor.collectAsState()
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
+        when (target) {
+            SearchFor.ORIGIN -> Text(tr("Da dove parti?", "Where do you start from?"), color = pal.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+            SearchFor.STOP -> Text(tr("Aggiungi una tappa", "Add a stop"), color = pal.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+            SearchFor.DEST -> {}
+        }
+        if (target == SearchFor.ORIGIN) {
+            // La mia posizione: sempre la prima scelta per la partenza
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(pal.accent)
+                    .clickable { vm.originMyPosition() }.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("📍", fontSize = 20.sp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("La mia posizione", "My location"), color = pal.onAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr("GPS in tempo reale", "Live GPS"), color = pal.onAccent.copy(alpha = 0.8f), fontSize = 12.sp)
+                }
+            }
+            Pill(tr("Scegli sulla mappa", "Pick on map"), emoji = "🎯", modifier = Modifier.padding(bottom = 10.dp)) { vm.startPick(PickTarget.ORIGIN) }
+        }
         OutlinedTextField(
             value = q, onValueChange = vm::onQuery, singleLine = true,
             modifier = Modifier.fillMaxWidth().focusRequester(fr),
-            placeholder = { Text(tr("Indirizzo, luogo, attività, coordinate…", "Address, place, business, coordinates…")) },
+            placeholder = { Text(when (target) {
+                SearchFor.ORIGIN -> tr("…oppure cerca l'indirizzo di partenza", "…or search the start address")
+                SearchFor.STOP -> tr("Indirizzo o luogo della tappa", "Stop address or place")
+                SearchFor.DEST -> tr("Indirizzo, luogo, attività, coordinate…", "Address, place, business, coordinates…")
+            }) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (q.isNotEmpty()) Icon(Icons.Filled.Close, null, Modifier.clickable { vm.onQuery("") }) else if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { res.firstOrNull()?.let { vm.showPlace(it) } }),
+            keyboardActions = KeyboardActions(onSearch = { res.firstOrNull()?.let { vm.onSearchResult(it) } }),
             shape = RoundedCornerShape(18.dp),
         )
-        if (q.length < 2) {
+        if (q.length < 2 && target == SearchFor.STOP) {
+            Pill(tr("Scegli sulla mappa", "Pick on map"), emoji = "🎯", modifier = Modifier.padding(top = 10.dp)) { vm.startPick(PickTarget.STOP) }
+        } else if (q.length < 2 && target == SearchFor.DEST) {
             SectionTitle(tr("Rapidi", "Quick"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 Pill(tr("Scegli sulla mappa", "Pick on map"), emoji = "🎯") { vm.startPick(PickTarget.DEST) }
@@ -127,10 +155,11 @@ fun SearchSheet(vm: MainVm) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Overpass.categories.forEach { c -> Pill(c.label, emoji = c.emoji) { vm.searchCategory(c) } }
             }
-        } else {
+        }
+        if (q.length >= 2) {
             LazyColumn(Modifier.heightIn(max = 520.dp).padding(top = 8.dp)) {
-                items(res) { p -> PlaceRow(p, vm.myLL) { vm.showPlace(p) } }
-                if (res.isEmpty() && !busy) item { Text(tr("Nessun risultato", "No results"), color = pal.textDim, modifier = Modifier.padding(16.dp)) }
+                items(res) { p -> PlaceRow(p, vm.myLL) { vm.onSearchResult(p) } }
+                if (res.isEmpty() && !busy && q.length >= 2) item { Text(tr("Nessun risultato", "No results"), color = pal.textDim, modifier = Modifier.padding(16.dp)) }
             }
         }
     }
@@ -185,10 +214,15 @@ fun PlaceSheet(vm: MainVm) {
             SecondaryBtn(tr("+ Tappa", "+ Stop"), Modifier.weight(0.7f)) { vm.addDestination(place) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (!nav.active) SecondaryBtn(tr("Parti da qui", "Start here"), Modifier.weight(1f)) { vm.setOrigin(place); if (vm.destinations.value.isEmpty()) Core.toast(tr("Ora scegli la destinazione", "Now choose the destination")); vm.open(Sheet.SEARCH) }
-            SecondaryBtn(tr("Condividi", "Share"), Modifier.weight(1f)) { Actions.shareText(ctx, "${place.title}\n" + Actions.positionText(place.ll).substringAfter('\n')) }
+            if (!nav.active) SecondaryBtn(tr("Parti da…", "Start from…"), Modifier.weight(1f)) { vm.chooseOriginFor(place) }
+            SecondaryBtn(tr("Condividi", "Share"), Modifier.weight(1f)) { vm.openShare(place) }
             SecondaryBtn(tr("Coordinate", "Coords"), Modifier.weight(1f)) { Actions.copy(ctx, place.ll.toString()) }
         }
+        if (!nav.active) Text(
+            tr("Usa questo punto come partenza", "Use this point as start"),
+            color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.close(); vm.setOrigin(place) }.padding(6.dp),
+        )
         if (place.kind == "pin") Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryBtn("🎯 " + tr("Regola punto", "Adjust point"), Modifier.weight(1f)) { vm.startPick(PickTarget.PIN, place.ll) }
             SecondaryBtn("🅿️ " + tr("Parcheggio qui", "Park here"), Modifier.weight(1f)) { vm.saveParking(place.ll); vm.close() }

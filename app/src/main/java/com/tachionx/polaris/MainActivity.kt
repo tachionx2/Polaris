@@ -150,6 +150,9 @@ class MainActivity : ComponentActivity() {
         data ?: return
         if (data.scheme == "geo") { openGeo(data); return }
         if (data.scheme == "polaris") { openPolaris(data); return }
+        if (data.scheme == "https" && data.host == "tachionx2.github.io" && data.path.orEmpty().startsWith("/polaris-live")) {
+            vm.followFriend(data.toString()); return
+        }
         if (data.scheme == "content" || data.scheme == "file") vm.importUri(data, displayName(data))
         setIntent(Intent())
     }
@@ -170,6 +173,7 @@ class MainActivity : ComponentActivity() {
             "plan" -> vm.startPlanner()
             "record" -> vm.toggleRecording()
             "where" -> Core.speakWhereAmI()
+            "live" -> vm.followFriend(u.toString())
             "parking" -> if (u.getQueryParameter("save") == "1") vm.saveParking() else vm.showParking()
             "sos" -> vm.open(com.tachionx.polaris.ui.Sheet.SOS)
             "theme" -> {
@@ -198,7 +202,8 @@ class MainActivity : ComponentActivity() {
             vm.showPlace(Place(tr("Punto condiviso", "Shared point"), ll.toString(), ll))
             return
         }
-        vm.onQuery(text.lines().firstOrNull { it.isNotBlank() }?.take(120) ?: return)
-        vm.open(com.tachionx.polaris.ui.Sheet.SEARCH)
+        val q = text.lines().firstOrNull { it.isNotBlank() }?.take(120) ?: return
+        vm.openSearch(com.tachionx.polaris.ui.SearchFor.DEST)
+        vm.onQuery(q)
     }
 }

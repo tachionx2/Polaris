@@ -35,8 +35,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 
 enum class Mode { MAP, PREVIEW, NAV, PLAN, HUD }
-enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP }
+enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP, SHARE }
 enum class PickTarget { ORIGIN, DEST, STOP, PIN, PARKING }
+/** Cosa sta cercando l'utente nella scheda di ricerca. */
+enum class SearchFor { DEST, ORIGIN, STOP }
 
 data class TripCost(val liters: Double, val fuelEur: Double, val tollEur: Double, val pricePerUnit: Double, val priceFromStations: Boolean) {
     val total get() = fuelEur + tollEur
@@ -50,6 +52,9 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     val offline = OfflineMaps(app)
 
     // Ricerca
+    val searchFor = MutableStateFlow(SearchFor.DEST)
+    /** Incrementato per mostrare di nuovo l'avviso "GPS spento" quando serve la posizione. */
+    val gpsPrompt = MutableStateFlow(0)
     val query = MutableStateFlow("")
     val results = MutableStateFlow<List<Place>>(emptyList())
     val searching = MutableStateFlow(false)
@@ -217,7 +222,49 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         planRoute()
     }
 
-    fun setOrigin(p: Place?) { origin.value = p?.let { Stop(it.ll, it.title) }; if (destinations.value.isNotEmpty()) planRoute() }
+    fun setOrigin(p: Place?) {
+        origin.value = p?.let { Stop(it.ll, it.title) }
+        if (destinations.value.isNotEmpty()) planRoute()
+        else {
+            Core.toast(tr("Partenza impostata: ora scegli la destinazione", "Start set: now choose the destination"))
+            openSearch(SearchFor.DEST)
+        }
+    }
+
+    fun openSearch(f: SearchFor) {
+        searchFor.value = f
+        query.value = ""
+        results.value = emptyList()
+        sheet.value = Sheet.SEARCH
+    }
+
+    /** "Parti da…" dalla scheda di un luogo: il luogo resta la DESTINAZIONE, si sceglie solo la partenza. */
+    fun chooseOriginFor(dest: Place) {
+        if (Core.nav.state.value.active) return
+        destinations.value = listOf(Stop(dest.ll, dest.title))
+        origin.value = null
+        map?.setMarker(null)
+        openSearch(SearchFor.ORIGIN)
+    }
+
+    /** Partenza = posizione GPS in tempo reale (se il GPS è spento propone di attivarlo). */
+    fun originMyPosition() {
+        origin.value = null
+        sheet.value = Sheet.NONE
+        if (!gpsEnabled.value) gpsPrompt.value = gpsPrompt.value + 1
+        if (destinations.value.isNotEmpty()) planRoute()
+        else { Core.toast(tr("Ora scegli la destinazione", "Now choose the destination")); openSearch(SearchFor.DEST) }
+    }
+
+    /** Selezione di un risultato di ricerca, secondo ciò che si sta cercando. */
+    fun onSearchResult(p: Place) {
+        when (searchFor.value) {
+            SearchFor.DEST -> showPlace(p)
+            SearchFor.ORIGIN -> { sheet.value = Sheet.NONE; setOrigin(p) }
+            SearchFor.STOP -> { sheet.value = Sheet.NONE; addDestination(p) }
+        }
+        searchFor.value = SearchFor.DEST
+    }
 
     fun removeDestination(i: Int) {
         destinations.value = destinations.value.filterIndexed { k, _ -> k != i }
@@ -359,7 +406,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun maybeStopService() {
-        if (!Core.nav.state.value.active && !Core.recorder.recording.value && Core.follow.value == null && Core.anchor.value == null)
+        if (!Core.nav.state.value.active && !Core.recorder.recording.value && Core.follow.value == null && Core.anchor.value == null &&
+            com.tachionx.polaris.net.LiveShare.session.value == null)
             TripService.stop(getApplication())
     }
 
@@ -770,6 +818,62 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         planAnchors.value = emptyList(); planSegments.value = emptyList(); planWaypoints.value = emptyList(); planProfile.value = emptyList()
         map?.setPlanned(emptyList(), emptyList())
         map?.setStops(emptyList())
+    }
+
+    // ------------------------------ POSIZIONE IN TEMPO REALE ------------------------------
+
+    /** Luogo da condividere nella scheda "Condividi" (null = solo posizione). */
+    val sharePlace = MutableStateFlow<Place?>(null)
+
+    fun openShare(place: Place?) { sharePlace.value = place; sheet.value = Sheet.SHARE }
+
+    fun startLive(minutes: Int?, untilArrival: Boolean): com.tachionx.polaris.net.LiveShare.Session? {
+        if (Core.location.fix.value == null) {
+            Core.toast(tr("Serve la posizione GPS per condividere", "GPS position needed to share"))
+            if (!gpsEnabled.value) gpsPrompt.value = gpsPrompt.value + 1
+            return null
+        }
+        val s = com.tachionx.polaris.net.LiveShare.start(minutes, untilArrival) { Core.liveSnapshot() }
+        TripService.start(getApplication())
+        return s
+    }
+
+    fun stopLive() {
+        com.tachionx.polaris.net.LiveShare.stop()
+        Core.toast(tr("Condivisione interrotta", "Sharing stopped"))
+        maybeStopService()
+    }
+
+    /** Testo del messaggio con il link per seguire la posizione. */
+    fun liveMessage(s: com.tachionx.polaris.net.LiveShare.Session): String {
+        val f = Core.location.fix.value
+        val n = Core.nav.state.value
+        val name = settings.value.shareName.ifBlank { null }
+        return buildString {
+            append(tr("📡 ", "📡 ") + (name?.let { tr("$it ti condivide", "$it is sharing") } ?: tr("Ti condivido", "I'm sharing")) +
+                tr(" la posizione in tempo reale:", " live location:") + "\n")
+            append(s.link + "\n")
+            if (n.active) n.stops.lastOrNull()?.let { d ->
+                append(tr("🏁 Verso ", "🏁 Heading to ") + d.name + tr(", arrivo previsto alle ", ", expected arrival ") + Geo.formatClock(n.etaMillis) + "\n")
+            }
+            s.until?.let { append(tr("⏱ Attiva fino alle ", "⏱ Active until ") + Geo.formatClock(it) + "\n") }
+            if (s.untilArrival) append(tr("⏱ Attiva fino all'arrivo\n", "⏱ Active until arrival\n"))
+            f?.let { append(tr("Posizione di partenza: ", "Starting position: ") + "https://maps.google.com/?q=${it.ll}\n") }
+            append(tr("Con Polaris installato: ", "With Polaris installed: ") + s.appLink)
+        }
+    }
+
+    /** Apre la posizione in tempo reale di un amico (link ricevuto). */
+    fun followFriend(link: String) {
+        if (com.tachionx.polaris.net.LiveShare.follow(link)) {
+            followUser.value = false
+            Core.toast(tr("Ricevo la posizione in tempo reale…", "Receiving live location…"))
+        } else Core.toast(tr("Link di condivisione non valido", "Invalid sharing link"))
+    }
+
+    fun navigateToFriend() {
+        val fr = com.tachionx.polaris.net.LiveShare.friend.value ?: return
+        navigateTo(Place(fr.name, "", fr.ll))
     }
 
     // ------------------------------ CARBURANTE ------------------------------

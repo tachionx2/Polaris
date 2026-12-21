@@ -78,7 +78,7 @@ fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
         Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
             // Tappe
             StopLine("●", origin?.name ?: tr("La mia posizione", "My location"), pal.good, onClick = {
-                vm.startPick(PickTarget.ORIGIN, origin?.ll)
+                vm.openSearch(SearchFor.ORIGIN)
             }, trailing = {
                 if (origin != null) Icon(Icons.Filled.Close, null, Modifier.size(18.dp).clickable { vm.startFromMyPosition() }, tint = pal.textDim)
             })
@@ -93,7 +93,7 @@ fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
                 })
             }
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(tr("Tappa", "Stop"), emoji = "＋") { vm.pick.value = null; vm.open(Sheet.SEARCH) }
+                Pill(tr("Tappa", "Stop"), emoji = "＋") { vm.pick.value = null; vm.openSearch(SearchFor.STOP) }
                 Pill(tr("Dalla mappa", "From map"), emoji = "🎯") { vm.startPick(PickTarget.STOP) }
                 RoundBtn(Icons.Filled.SwapVert, tr("Inverti", "Reverse"), size = 38.dp) { vm.reverseItinerary() }
             }

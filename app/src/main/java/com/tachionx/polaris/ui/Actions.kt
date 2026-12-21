@@ -51,6 +51,11 @@ object Actions {
         runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { sharePosition(ctx) }
     }
 
+    fun whatsappText(ctx: Context, text: String) {
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage("com.whatsapp").putExtra(Intent.EXTRA_TEXT, text)
+        runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { shareText(ctx, text) }
+    }
+
     fun shareFile(ctx: Context, file: File, mime: String) {
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
         val i = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
