@@ -455,7 +455,31 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         routes.value.getOrNull(i)?.let { computeCost(it) }
     }
 
+    /** Anteprima delle svolte (anche senza GPS): indice della manovra mostrata, null = chiusa. */
+    val turnPreview = MutableStateFlow<Int?>(null)
+
+    fun showTurn(i: Int) {
+        val r = routes.value.getOrNull(routeIndex.value) ?: return
+        if (r.maneuvers.isEmpty()) return
+        val k = i.coerceIn(0, r.maneuvers.lastIndex)
+        turnPreview.value = k
+        val m = r.maneuvers[k]
+        val at = r.points.getOrNull(m.begin) ?: return
+        // mappa orientata come si arriva alla svolta, vista dall'alto
+        val from = r.points.getOrNull((m.begin - 3).coerceAtLeast(0)) ?: at
+        val brg = if (m.begin > 0 && Geo.dist(from, at) > 2) Geo.bearing(from, at) else 0.0
+        map?.setManeuver(r, m.begin)
+        map?.moveToUpper(at, 17.3, brg)
+    }
+
+    fun closeTurns() {
+        turnPreview.value = null
+        map?.setManeuver(null, null)
+        showPreview()
+    }
+
     private fun showPreview() {
+        turnPreview.value = null
         val rs = routes.value
         val r = rs.getOrNull(routeIndex.value) ?: return
         map?.setRoute(r)

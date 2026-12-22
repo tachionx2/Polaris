@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +63,60 @@ import java.util.Locale
 /** Schermata di anteprima: tappe, alternative, opzioni di percorso, costo stimato, avvio. */
 @Composable
 fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
+    val turn by vm.turnPreview.collectAsState()
+    if (turn != null) { TurnsPanel(vm, turn!!, modifier); return }
+    PreviewPanelMain(vm, modifier)
+}
+
+/** Anteprima delle svolte: una alla volta sulla mappa, con elenco completo. Funziona anche senza GPS. */
+@Composable
+private fun TurnsPanel(vm: MainVm, k: Int, modifier: Modifier) {
+    val pal = LocalPal.current
+    val routes by vm.routes.collectAsState()
+    val idx by vm.routeIndex.collectAsState()
+    val r = routes.getOrNull(idx) ?: run { vm.closeTurns(); return }
+    val ms = r.maneuvers
+    val m = ms.getOrNull(k) ?: return
+    androidx.activity.compose.BackHandler { vm.closeTurns() }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(k) { list.animateScrollToItem((k - 1).coerceAtLeast(0)) }
+    Panel(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 0.dp, bottomEnd = 0.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Svolta ${k + 1} di ${ms.size}", "Turn ${k + 1} of ${ms.size}"), color = pal.textDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Icon(Icons.Filled.Close, tr("Chiudi", "Close"), Modifier.size(24.dp).clickable { vm.closeTurns() }, tint = pal.textDim)
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ManeuverArrow(m, pal.accent, size = 52.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(m.instruction, color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(tr("a ", "at ") + Geo.formatDist(r.cum.getOrElse(m.begin) { 0.0 }) + tr(" dalla partenza", " from start") +
+                    (if (m.lengthM > 0 && !isArrival(m.type)) " · " + tr("poi ", "then ") + Geo.formatDist(m.lengthM) else ""),
+                    color = pal.textDim, fontSize = 12.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryBtn("◀ " + tr("Indietro", "Back"), Modifier.weight(1f)) { if (k > 0) vm.showTurn(k - 1) }
+            PrimaryBtn(tr("Avanti", "Next") + " ▶", Modifier.weight(1f), color = if (k < ms.lastIndex) null else pal.textDim) { if (k < ms.lastIndex) vm.showTurn(k + 1) }
+        }
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 170.dp).padding(top = 8.dp), state = list) {
+            items(ms.size) { i ->
+                val x = ms[i]
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (i == k) pal.accent.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { vm.showTurn(i) }.padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ManeuverArrow(x, if (i == k) pal.accent else pal.textDim, size = 22.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(x.instruction, color = pal.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(Geo.formatDist(r.cum.getOrElse(x.begin) { 0.0 }), color = pal.textDim, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewPanelMain(vm: MainVm, modifier: Modifier = Modifier) {
     val pal = LocalPal.current
     val routes by vm.routes.collectAsState()
     val idx by vm.routeIndex.collectAsState()
@@ -93,6 +148,7 @@ fun PreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
                 })
             }
             Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (routes.isNotEmpty() && !busy) Pill(tr("Svolte", "Turns"), emoji = "↱") { vm.showTurn(0) }
                 Pill(tr("Tappa", "Stop"), emoji = "＋") { vm.pick.value = null; vm.openSearch(SearchFor.STOP) }
                 Pill(tr("Dalla mappa", "From map"), emoji = "🎯") { vm.startPick(PickTarget.STOP) }
                 RoundBtn(Icons.Filled.SwapVert, tr("Inverti", "Reverse"), size = 38.dp) { vm.reverseItinerary() }

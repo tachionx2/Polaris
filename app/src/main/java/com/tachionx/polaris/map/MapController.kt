@@ -353,6 +353,12 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
     }
 
     /** Sposta la mappa in modo che [ll] finisca esattamente sotto il mirino. */
+    /** Centra un punto nella parte alta libera dello schermo (sotto c'è un pannello), con orientamento dato. */
+    fun moveToUpper(ll: LL, zoom: Double, bearing: Double, durationMs: Int = 600) {
+        val h = view.height
+        moveTo(ll, zoom, bearing, 0.0, durationMs, bottomPad = if (h > 0) h * 0.45 else 0.0)
+    }
+
     fun moveToFocus(ll: LL, zoom: Double? = null, durationMs: Int = 400) {
         val h = view.height
         val bottom = if (h > 0) focusBottomPx.coerceAtMost(h * 2 / 3) else 0
