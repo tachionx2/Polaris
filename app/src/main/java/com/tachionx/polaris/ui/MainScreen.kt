@@ -446,7 +446,7 @@ fun MainScreen(vm: MainVm) {
                 val bs = if (navCol) 44.dp else 48.dp
                 val colBottom = with(LocalDensity.current) { vm.bottomPx.collectAsState().value.toDp() }
                 Column(
-                    if (navCol) Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 236.dp, bottom = colBottom).verticalScroll(rememberScrollState())
+                    if (navCol) Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 224.dp, bottom = colBottom).verticalScroll(rememberScrollState())
                     else Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(if (navCol) 8.dp else 10.dp),
                 ) {
