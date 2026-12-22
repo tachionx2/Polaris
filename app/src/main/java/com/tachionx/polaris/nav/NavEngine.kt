@@ -259,8 +259,17 @@ class NavEngine(
             val k = "$idx:$level"
             if (k !in spoken) { spoken.add(k); voice.say(text, priority = priority) }
         }
+        // Arrivo: l'annuncio finale ("Tappa raggiunta" / "Sei arrivato") lo dà il controllo di arrivo, una volta sola e al punto giusto;
+        // prima si avvisa con la frase adatta: tappa intermedia oppure destinazione.
+        val arrival = m.type in 4..6
+        val st = _state.value
+        val stopName = st.stops.getOrNull(st.legIndex)?.name?.takeIf { arrival && st.legIndex < st.stops.lastIndex }
+        val alert = if (stopName != null) tr("raggiungerai la tappa $stopName", "you will reach the stop $stopName") else m.alert
+        // il server a volte unisce già la manovra successiva ("… . poi Entra …"): si ripulisce e non si ripete
         var nearText = m.pre.ifBlank { m.alert }
-        if (after != null && after.lengthM < 150 && m.lengthM < 150 && after.type !in listOf(4, 5, 6)) {
+            .replace(Regex("\\.\\s+(poi|then)\\s+(\\p{L})", RegexOption.IGNORE_CASE)) { r -> ", " + r.groupValues[1].lowercase() + " " + r.groupValues[2].lowercase() }
+        val chained = Regex("[,.]\\s+(poi|then)\\s", RegexOption.IGNORE_CASE).containsMatchIn(nearText)
+        if (!chained && after != null && after.lengthM < 150 && m.lengthM < 150 && after.type !in listOf(4, 5, 6)) {
             nearText = nearText.trimEnd('.') + tr(", poi ", ", then ") + after.alert.replaceFirstChar { it.lowercase() }
         }
         // secondi che servono: avvio sintesi 0,5 + frase + prossima posizione 1,0 + margine per agire 2,0
@@ -269,9 +278,9 @@ class NavEngine(
         val mid = (v * 16 + near).coerceIn(near + 60, 1000.0)
         val far = (v * 40).coerceIn(800.0, 2500.0)
         when {
-            d <= near -> once("near", nearText, priority = 2)
-            d <= mid && d > near * 1.25 -> once("mid", tr("Tra ${Geo.spokenDist(d)}, ", "In ${spokenEn(d)}, ") + m.alert.replaceFirstChar { it.lowercase() })
-            v > 15 && d <= far && d > mid * 1.4 && m.lengthM > 0 -> once("far", tr("Tra ${Geo.spokenDist(d)}, ", "In ${spokenEn(d)}, ") + m.alert.replaceFirstChar { it.lowercase() })
+            d <= near -> if (!arrival) once("near", nearText, priority = 2)
+            d <= mid && d > near * 1.25 -> once("mid", tr("Tra ${Geo.spokenDist(d)}, ", "In ${spokenEn(d)}, ") + alert.replaceFirstChar { it.lowercase() })
+            v > 15 && d <= far && d > mid * 1.4 && m.lengthM > 0 -> once("far", tr("Tra ${Geo.spokenDist(d)}, ", "In ${spokenEn(d)}, ") + alert.replaceFirstChar { it.lowercase() })
         }
     }
 

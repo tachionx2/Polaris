@@ -74,8 +74,10 @@ fun PrimaryBtn(text: String, modifier: Modifier = Modifier, color: Color? = null
 @Composable
 fun SecondaryBtn(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val pal = LocalPal.current
-    OutlinedButton(onClick = onClick, modifier = modifier.testTag("btn:$text"), shape = RoundedCornerShape(16.dp)) {
-        Text(text, color = pal.text, fontSize = 14.sp, maxLines = 1)
+    // margini interni ridotti e testo mai spezzato: le etichette restano intere anche con 3–4 pulsanti in riga
+    OutlinedButton(onClick = onClick, modifier = modifier.testTag("btn:$text"), shape = RoundedCornerShape(16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+        Text(text, color = pal.text, fontSize = 14.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 

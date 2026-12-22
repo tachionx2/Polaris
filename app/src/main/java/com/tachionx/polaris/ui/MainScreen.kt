@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -297,7 +298,7 @@ fun MainScreen(vm: MainVm) {
                 }
                 CameraBanner(camAlert, Modifier.padding(top = 8.dp))
                 // percorso preparato e lasciato a metà (indietro o tocco sulla mappa): si riprende da qui
-                if (mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isNotEmpty() && returnOffer == null) {
+                if (mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isNotEmpty() && returnOffer == null && trackPrev == null) {
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.reopenPreview() }
                         .padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("🧭", fontSize = 16.sp)
@@ -310,7 +311,7 @@ fun MainScreen(vm: MainVm) {
                     }
                 }
                 // luogo scelto e scheda chiusa per sbaglio: resta qui, con Naviga a portata
-                selectedPlace?.takeIf { mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isEmpty() && returnOffer == null }?.let { sp ->
+                selectedPlace?.takeIf { mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isEmpty() && returnOffer == null && trackPrev == null }?.let { sp ->
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.reopenSelected() }
                         .padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("📍", fontSize = 16.sp)
@@ -439,14 +440,20 @@ fun MainScreen(vm: MainVm) {
 
             // ---------------- DESTRA ----------------
             if (mode == Mode.MAP || mode == Mode.NAV || mode == Mode.PLAN) {
+                // In navigazione i pulsanti stanno tutti tra il riquadro della svolta e la riga velocità/SOS (mai nascosti dietro);
+                // su schermi piccoli la colonna scorre.
+                val navCol = mode == Mode.NAV
+                val bs = if (navCol) 44.dp else 48.dp
+                val colBottom = with(LocalDensity.current) { vm.bottomPx.collectAsState().value.toDp() }
                 Column(
-                    Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = if (mode == Mode.NAV) 120.dp else 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    if (navCol) Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 236.dp, bottom = colBottom).verticalScroll(rememberScrollState())
+                    else Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 40.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (navCol) 8.dp else 10.dp),
                 ) {
                     // Bussola: ago verso il Nord della mappa. Tocco = alterna "Nord in alto" / "Direzione di marcia".
                     val navOn = mode == Mode.NAV
                     val travelUp = if (navOn) !navNorthUp else headingUp
-                    Box(Modifier.size(52.dp).satin(pal, CircleShape).combinedClickable(
+                    Box(Modifier.size(if (navCol) 46.dp else 52.dp).satin(pal, CircleShape).combinedClickable(
                         onClick = {
                             if (navOn) {
                                 // ciclo: direzione di marcia 3D → direzione di marcia 2D dall'alto → Nord in alto → …
@@ -474,20 +481,20 @@ fun MainScreen(vm: MainVm) {
                         Text(if (navOn) (if (navNorthUp) "N" else if (p.tilt3d) "3D" else "2D") else if (travelUp) "↑" else "N", color = pal.text, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 7.dp))
                     }
-                    RoundBtn(Icons.Filled.Layers, tr("Mappa", "Map")) { vm.open(Sheet.LAYERS) }
-                    RoundBtn(Icons.Filled.Info, tr("Dove sono", "Where am I"), onLong = { vm.open(Sheet.DASH) }) { Core.speakWhereAmI(); vm.open(Sheet.DASH) }
-                    if (mode == Mode.NAV) RoundBtn(Icons.Filled.Mic, tr("Aggiungi tappa a voce", "Add stop by voice")) { dictateNav() }
-                    if (mode == Mode.NAV) RoundBtn(if (p.voice) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, tr("Voce", "Voice")) {
+                    RoundBtn(Icons.Filled.Layers, tr("Mappa", "Map"), size = bs) { vm.open(Sheet.LAYERS) }
+                    RoundBtn(Icons.Filled.Info, tr("Dove sono", "Where am I"), size = bs, onLong = { vm.open(Sheet.DASH) }) { Core.speakWhereAmI(); vm.open(Sheet.DASH) }
+                    if (mode == Mode.NAV) RoundBtn(Icons.Filled.Mic, tr("Aggiungi tappa a voce", "Add stop by voice"), size = bs) { dictateNav() }
+                    if (mode == Mode.NAV) RoundBtn(if (p.voice) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, tr("Voce", "Voice"), size = bs) {
                         vm.settings.update { it.copy(voice = !it.voice) }
                     }
-                    if (mode == Mode.NAV) RoundBtn(Icons.Filled.Share, tr("Condividi posizione live", "Share live location"),
+                    if (mode == Mode.NAV) RoundBtn(Icons.Filled.Share, tr("Condividi posizione live", "Share live location"), size = bs,
                         tint = if (liveSession != null) pal.accent else null) { vm.openShare(null) }
                     if (mode != Mode.PLAN || !follow) {
                         // Posizione attuale: sempre disponibile; evidenziato quando la mappa ti segue
                         val following = follow && !overview
                         RoundBtn(
                             if (following) Icons.Filled.MyLocation else Icons.Filled.LocationSearching,
-                            tr("La mia posizione", "My location"),
+                            tr("La mia posizione", "My location"), size = bs,
                             tint = if (following) pal.accent else pal.text,
                         ) {
                             vm.followUser.value = true; vm.overview.value = false

@@ -1267,13 +1267,16 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 val bmp = android.graphics.Bitmap.createBitmap(2400, 1200, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3377AA.toInt()) }
                 f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
                 val ph = Core.store.importPhoto(android.net.Uri.fromFile(f)) ?: error("foto non importata")
-                val t = src.copy(waypoints = src.waypoints.mapIndexed { i, w -> if (i == 0) w.copy(photo = ph, desc = "Nota di prova & <ok>") else w })
+                // lavora su una copia e alla fine la cancella: le tracce dell'utente non vengono toccate
+                val t = src.copy(id = "kmztest_src", name = "KMZ test", waypoints = src.waypoints.mapIndexed { i, w ->
+                    if (i == 0) w.copy(photo = ph, photo2 = null, desc = "Nota di prova & <ok>") else w.copy(photo = null, photo2 = null) })
                 Core.store.save(t)
                 val kmz = Core.store.exportFile(t, "kmz")
                 val back = Core.store.import(android.net.Uri.fromFile(kmz), "kmztest") ?: error("KMZ non riletto")
                 val w = back.waypoints.first()
                 android.util.Log.i("POLAPP", "kmztest ok pts=${back.points.size}/${t.points.size} wps=${back.waypoints.size} photo=${w.photo != null} " +
                     "bytes=${w.photo?.let { Core.store.photoFile(it).length() }} desc='${w.desc}' name='${w.name}'")
+                Core.store.delete(back); Core.store.delete(t)
             }.onFailure { android.util.Log.i("POLAPP", "kmztest FAIL $it") }
         }
     }
