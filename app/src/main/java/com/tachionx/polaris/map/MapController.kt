@@ -35,6 +35,9 @@ data class MapPalette(
 )
 
 /** Gestisce stile, sovrapposizioni (percorso, tracce, autovelox, POI) e camera della mappa. */
+/** Solo per le prove su emulatore: il suo driver grafico va in crash con la mappa ruotata o inclinata. */
+@Volatile var testNoRotate = false
+
 class MapController(val map: MapLibreMap, private val density: Float, private val view: android.view.View) {
     var style: Style? = null
         private set
@@ -207,11 +210,7 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
     }
 
     /** Evidenzia il tratto della prossima svolta (40 m prima, 30 m dopo). */
-    /** Solo per le prove su emulatore, il cui driver grafico va in crash su questo tratto evidenziato. */
-    var testNoManeuver = false
-
     fun setManeuver(r: Route?, beginIndex: Int?) {
-        if (testNoManeuver) return
         if (r == null || beginIndex == null || beginIndex <= 0 || beginIndex >= r.points.size) { set("maneuver", line(emptyList())); return }
         val c = r.cum[beginIndex]
         val out = ArrayList<LL>()
@@ -348,8 +347,8 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         val pos = CameraPosition.Builder()
             .target(LatLng(ll.lat, ll.lon))
             .zoom(zoom ?: cur.zoom)
-            .bearing(bearing ?: cur.bearing)
-            .tilt(tilt ?: cur.tilt)
+            .bearing(if (testNoRotate) 0.0 else bearing ?: cur.bearing)
+            .tilt(if (testNoRotate) 0.0 else tilt ?: cur.tilt)
             .padding(0.0, topPad, 0.0, bottomPad)
             .build()
         if (durationMs <= 0) map.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
