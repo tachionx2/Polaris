@@ -375,26 +375,32 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
     // ------------------------------ ICONE ------------------------------
 
     private fun arrowBitmap(color: Int, halo: Int): Bitmap {
-        val s = (dp(40f)).toInt()
+        // freccia di navigazione: punta = direzione di marcia, bordo bianco e ombra leggera per leggerla su ogni mappa
+        val s = (dp(44f)).toInt()
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = halo
-        c.drawCircle(s / 2f, s / 2f, s / 2.2f, p)
+        p.alpha = 70
+        c.drawCircle(s / 2f, s / 2f, s * 0.40f, p)
         val path = Path().apply {
-            moveTo(s * 0.5f, s * 0.14f)
-            lineTo(s * 0.78f, s * 0.80f)
-            lineTo(s * 0.5f, s * 0.64f)
-            lineTo(s * 0.22f, s * 0.80f)
+            moveTo(s * 0.5f, s * 0.12f)
+            lineTo(s * 0.80f, s * 0.82f)
+            lineTo(s * 0.5f, s * 0.66f)
+            lineTo(s * 0.20f, s * 0.82f)
             close()
         }
+        p.alpha = 255
+        p.color = 0x55000000
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = dp(5f)
+        p.strokeJoin = Paint.Join.ROUND
+        c.save(); c.translate(0f, dp(1.2f)); c.drawPath(path, p); c.restore()
+        p.color = 0xFFFFFFFF.toInt()
+        p.strokeWidth = dp(3.2f)
+        c.drawPath(path, p)
         p.color = color
         p.style = Paint.Style.FILL
-        c.drawPath(path, p)
-        p.color = 0xFFFFFFFF.toInt()
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = dp(2f)
-        p.strokeJoin = Paint.Join.ROUND
         c.drawPath(path, p)
         return bmp
     }

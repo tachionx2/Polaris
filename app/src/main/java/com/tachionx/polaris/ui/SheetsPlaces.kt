@@ -290,12 +290,26 @@ fun AddStopSheet(vm: MainVm) {
     val pal = LocalPal.current
     val q by vm.query.collectAsState()
     val res by vm.results.collectAsState()
+    val nav by com.tachionx.polaris.Core.nav.state.collectAsState()
     Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
         Text(tr("Aggiungi una tappa", "Add a stop"), color = pal.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        // tappe del viaggio in corso: si tolgono con ✕ (la destinazione finale resta)
+        val left = if (nav.active) nav.stops.drop(nav.legIndex) else emptyList()
+        if (left.size > 1) {
+            Spacer(Modifier.size(8.dp))
+            left.forEachIndexed { i, st ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (i == left.lastIndex) "🏁" else "${i + 1}", color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(26.dp))
+                    Text(st.name, color = pal.text, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (i < left.lastIndex) Text("✕", color = pal.textDim, fontSize = 16.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { com.tachionx.polaris.Core.nav.removeStop(i) }.padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+            }
+        }
         Text(tr("Cerco lungo il percorso, poi ricalcolo", "Searching along the route, then rerouting"), color = pal.textDim, fontSize = 12.sp)
         Spacer(Modifier.size(10.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("fuel", "charge", "cafe", "food", "parking", "toilet", "hotel", "pharmacy", "super", "church", "sight", "repair").forEach { id ->
+            listOf("fuel", "charge", "cafe", "food", "super", "mall", "parking", "toilet", "pharmacy", "hospital", "church", "hotel", "sight", "repair", "atm").forEach { id ->
                 Overpass.categories.firstOrNull { it.id == id }?.let { c -> Pill(c.label, emoji = c.emoji) { vm.searchCategory(c) } }
             }
         }

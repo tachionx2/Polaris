@@ -294,22 +294,20 @@ fun MainScreen(vm: MainVm) {
                 }
                 CameraBanner(camAlert, Modifier.padding(top = 8.dp))
                 // percorso preparato e lasciato a metà (indietro o tocco sulla mappa): si riprende da qui
-                if (mode == Mode.MAP && !nav.active && pendingDests.isNotEmpty()) {
+                if (mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isNotEmpty() && returnOffer == null) {
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.reopenPreview() }
                         .padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("🧭", fontSize = 16.sp)
                         Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(tr("Percorso in preparazione", "Route in progress"), color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text(tr("verso ", "to ") + pendingDests.last().name + if (pendingDests.size > 1) " · ${pendingDests.size - 1} " + tr("tappe", "stops") else "",
-                                color = pal.textDim, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        }
+                        Text(pendingDests.last().name + if (pendingDests.size > 1) " · +${pendingDests.size - 1}" else "",
+                            color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f),
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(tr("Apri", "Open"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
                         Icon(Icons.Filled.Close, null, tint = pal.textDim, modifier = Modifier.clickable { vm.cancelPreview() })
                     }
                 }
                 // luogo scelto e scheda chiusa per sbaglio: resta qui, con Naviga a portata
-                selectedPlace?.takeIf { mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isEmpty() }?.let { sp ->
+                selectedPlace?.takeIf { mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isEmpty() && returnOffer == null }?.let { sp ->
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.reopenSelected() }
                         .padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("📍", fontSize = 16.sp)
@@ -448,8 +446,14 @@ fun MainScreen(vm: MainVm) {
                     Box(Modifier.size(52.dp).satin(pal, CircleShape).combinedClickable(
                         onClick = {
                             if (navOn) {
-                                vm.navNorthUp.value = !navNorthUp
-                                Core.toast(if (!navNorthUp) tr("Nord in alto", "North up") else tr("Direzione di marcia", "Heading up"))
+                                // ciclo: direzione di marcia 3D → direzione di marcia 2D dall'alto → Nord in alto → …
+                                when {
+                                    navNorthUp -> { vm.navNorthUp.value = false; vm.settings.update { it.copy(tilt3d = true) }
+                                        Core.toast(tr("Direzione di marcia · 3D", "Heading up · 3D")) }
+                                    p.tilt3d -> { vm.settings.update { it.copy(tilt3d = false) }
+                                        Core.toast(tr("Direzione di marcia · 2D", "Heading up · 2D")) }
+                                    else -> { vm.navNorthUp.value = true; Core.toast(tr("Nord in alto", "North up")) }
+                                }
                             } else if (!headingUp && Math.abs(mapBearing) > 1f && !follow) {
                                 vm.map?.moveTo(vm.map!!.center(), bearing = 0.0, tilt = 0.0)
                             } else {
