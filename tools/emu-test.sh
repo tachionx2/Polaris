@@ -53,6 +53,28 @@ shot 04_origin_search
 tapText "La mia posizione"; sleep 15
 shot 05_preview_origin
 dump > $OUT/ui_preview_origin.xml
+# 2a) anteprima delle svolte, poi Indietro: l'anteprima si riduce a un riquadro e si riapre
+tapText "Svolte"; sleep 4
+shot 05e_turns_1
+tapText "Avanti"; sleep 3
+tapText "Avanti"; sleep 3
+shot 05f_turns_3
+adb shell input keyevent 4; sleep 3
+shot 05g_preview_back
+adb shell input keyevent 4; sleep 3
+shot 05h_minimized
+tapText "Apri"; sleep 4
+shot 05i_reopened
+# server di riserva (OSRM) forzato: stesso percorso, svolte generate dall'app
+deep "polaris://osrm?on=1"; sleep 2
+tapText "No pedaggi"; sleep 14
+tapText "Svolte"; sleep 4
+shot 05j_osrm_turns
+tapText "Avanti"; sleep 3
+shot 05k_osrm_turn2
+adb shell input keyevent 4; sleep 2
+deep "polaris://osrm?on=0"; sleep 1
+tapText "No pedaggi"; sleep 12
 deep "polaris://sheet?name=OFFLINE"; sleep 5
 shot 05b_offline_route
 tapText "± 2 km"; sleep 2
@@ -105,6 +127,8 @@ n=0
 while read -u 3 la lo el; do
   fix $la $lo $el; sleep 2; n=$((n+1))
   [ $n -eq 20 ] && deep "polaris://lap"
+  [ $n -eq 23 ] && deep "polaris://markhere"
+  if [ $n -eq 25 ]; then shot 12a_mark_here; tapText "Salva"; fi
   [ $n -eq 30 ] && shot 12_recording_map
   if [ $n -eq 40 ]; then adb shell input keyevent 26 < /dev/null; sleep 3; adb shell input keyevent 26 < /dev/null; sleep 3; shot 12b_lockscreen; fi
 done 3< /tmp/circuit.txt
@@ -120,6 +144,23 @@ shot 14c_track_friend_zones
 adb shell input keyevent 4; sleep 2
 deep "polaris://recstop"; sleep 5
 shot 15_track_self
+# punti di interesse: anteprima punto per punto, nuovo punto dalla mappa, modifica, KMZ andata e ritorno
+adb shell input swipe 540 1900 540 500 500; sleep 2
+shot 15a_track_points
+tapText "👁"; sleep 4
+shot 15b_track_preview
+tapText "Avanti"; sleep 3
+shot 15c_track_preview_2
+adb shell input keyevent 4; sleep 3
+adb shell input swipe 540 1900 540 500 500; sleep 2
+tapText "＋ Punto"; sleep 4
+shot 15d_pick_point
+tapText "Conferma punto"; sleep 5
+shot 15e_point_dialog
+tapText "Salva"; sleep 3
+adb shell input swipe 540 1900 540 500 500; sleep 2
+shot 15f_track_with_points
+deep "polaris://kmztest"; sleep 8
 adb shell input keyevent 4; sleep 3
 shot 16_speed_map
 

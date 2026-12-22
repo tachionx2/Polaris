@@ -159,9 +159,10 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             delay(350)
             searching.value = true
             val near = myLL ?: map?.center()
-            results.value = runCatching { Geocoder.search(q, near) }.getOrElse {
+            val found = try { Geocoder.search(q, near) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 Core.toast(tr("Ricerca non disponibile: controlla la connessione", "Search unavailable: check connection")); emptyList()
             }
+            results.value = found
             searching.value = false
         }
     }
@@ -451,7 +452,12 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         routeRetryJob = viewModelScope.launch {
             delay(if (com.tachionx.polaris.net.Http.online()) 12_000L else 4_000L)
             while (!com.tachionx.polaris.net.Http.online()) delay(3_000)
-            if ((mode.value == Mode.PREVIEW || mode.value == Mode.MAP) && routes.value.isEmpty() && destinations.value.isNotEmpty() && routeError.value != null) planRoute()
+            val minimized = mode.value == Mode.MAP
+            if ((mode.value == Mode.PREVIEW || minimized) && sheet.value == Sheet.NONE && pick.value == null && routes.value.isEmpty() &&
+                destinations.value.isNotEmpty() && routeError.value != null && !Core.nav.state.value.active) {
+                planRoute()
+                if (minimized) mode.value = Mode.MAP
+            }
         }
     }
 
@@ -905,7 +911,11 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         if (r.isMe) map?.setRecorded(emptyList()) else map?.setFriendTrack(emptyList())
         maybeStopService()
         android.util.Log.i("POLAPP", "rec stop ${r.id} pts=${t0.points.size} laps=${t0.laps.size}")
-        if (t0.points.size < 2) { Core.toast(tr("Traccia troppo corta, non salvata", "Track too short, not saved")); return }
+        if (t0.points.size < 2) {
+            Core.toast(tr("Traccia troppo corta, non salvata", "Track too short, not saved"))
+            if (t0.waypoints.isNotEmpty()) viewModelScope.launch { savePointsOfDay(t0.waypoints) }
+            return
+        }
         val km = Geo.pathLength(t0.lls) / 1000
         // "Automatica": riconosce lo sport (modificabile dalla scheda della traccia)
         val t1 = if (r.sport.id == com.tachionx.polaris.track.Sports.AUTO.id) {
@@ -1213,6 +1223,39 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         wpEdit.value = WpEdit(WpMode.TRACK_EDIT, w.ll, i, w, t)
     }
 
+    /** Prova interna: esporta in KMZ l'ultima traccia con punti (aggiungendo una foto di prova) e la reimporta. */
+    fun kmzSelfTest() {
+        viewModelScope.launch {
+            runCatching {
+                val src = Core.store.all.value.firstOrNull { it.waypoints.isNotEmpty() } ?: error("nessuna traccia con punti")
+                val ctx = getApplication<Application>()
+                val f = java.io.File(ctx.cacheDir, "kmztest.jpg")
+                val bmp = android.graphics.Bitmap.createBitmap(2400, 1200, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3377AA.toInt()) }
+                f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+                val ph = Core.store.importPhoto(android.net.Uri.fromFile(f)) ?: error("foto non importata")
+                val t = src.copy(waypoints = src.waypoints.mapIndexed { i, w -> if (i == 0) w.copy(photo = ph, desc = "Nota di prova & <ok>") else w })
+                Core.store.save(t)
+                val kmz = Core.store.exportFile(t, "kmz")
+                val back = Core.store.import(android.net.Uri.fromFile(kmz), "kmztest") ?: error("KMZ non riletto")
+                val w = back.waypoints.first()
+                android.util.Log.i("POLAPP", "kmztest ok pts=${back.points.size}/${t.points.size} wps=${back.waypoints.size} photo=${w.photo != null} " +
+                    "bytes=${w.photo?.let { Core.store.photoFile(it).length() }} desc='${w.desc}' name='${w.name}'")
+            }.onFailure { android.util.Log.i("POLAPP", "kmztest FAIL $it") }
+        }
+    }
+
+    fun cancelWaypoint() {
+        val e = wpEdit.value
+        wpEdit.value = null
+        if (e?.mode == WpMode.TRACK_ADD && trackPreview.value == null) e.track?.let { openTrack(it) }
+    }
+
+    /** Pianificatore: le foto tolte si cancellano davvero solo al salvataggio del percorso. */
+    private val planTrash = ArrayList<String>()
+    fun removePhoto(e: WpEdit, name: String) {
+        if (e.mode == WpMode.PLAN_EDIT || e.mode == WpMode.PLAN_ADD) planTrash.add(name) else Core.store.deletePhoto(name)
+    }
+
     fun saveWaypoint(e: WpEdit, w0: Waypoint) {
         wpEdit.value = null
         val ll = e.initial?.ll ?: e.ll ?: return
@@ -1232,7 +1275,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun deleteWaypoint(e: WpEdit) {
         wpEdit.value = null
-        e.initial?.photos?.forEach { Core.store.deletePhoto(it) }
+        e.initial?.photos?.forEach { removePhoto(e, it) }
         when (e.mode) {
             WpMode.PLAN_EDIT -> { planWaypoints.value = planWaypoints.value.filterIndexed { i, _ -> i != e.index }; refreshPlanMap() }
             WpMode.TRACK_EDIT -> e.track?.let { t -> updateTrack(t.copy(waypoints = t.waypoints.filterIndexed { i, _ -> i != e.index })) }
@@ -1252,15 +1295,21 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             updateTrack(t)
             Core.toast(tr("Punto aggiunto a ", "Point added to ") + t.name); return
         }
-        viewModelScope.launch {
+        viewModelScope.launch { savePointsOfDay(listOf(w)) }
+    }
+
+    private val dayLock = kotlinx.coroutines.sync.Mutex()
+    private suspend fun savePointsOfDay(ws: List<Waypoint>) {
+        dayLock.lock()
+        try {
             val day = java.text.SimpleDateFormat("d MMM yyyy", com.tachionx.polaris.data.Lang.locale).format(java.util.Date())
             val name = tr("Punti segnalati · ", "Marked points · ") + day
             val ex = Core.store.all.value.firstOrNull { it.kind == TrackKind.ITINERARY && it.name == name && it.points.isEmpty() }
-            val t = ex?.copy(waypoints = ex.waypoints + w)
-                ?: Track("w${System.currentTimeMillis()}", name, TrackKind.ITINERARY, settings.value.vehicle.name, System.currentTimeMillis(), emptyList(), listOf(w))
+            val t = ex?.copy(waypoints = ex.waypoints + ws)
+                ?: Track("w${System.currentTimeMillis()}", name, TrackKind.ITINERARY, settings.value.vehicle.name, System.currentTimeMillis(), emptyList(), ws)
             Core.store.save(t)
             Core.toast(tr("Punto salvato in Tracce → ", "Point saved in Tracks → ") + name)
-        }
+        } finally { dayLock.unlock() }
     }
 
     private fun updateTrack(t: Track) {
@@ -1406,6 +1455,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         val base = planEditing.value
         val t = Track(base?.id ?: "p${System.currentTimeMillis()}", name, TrackKind.PLANNED, settings.value.vehicle.name,
             base?.created ?: System.currentTimeMillis(), pts, planWaypoints.value, notes = "${(total / 1000).toInt()} km")
+        planTrash.forEach { Core.store.deletePhoto(it) }; planTrash.clear()
+        planSaved = true
         viewModelScope.launch {
             Core.store.save(t)
             Core.toast(tr("Percorso salvato", "Route saved"))
@@ -1415,7 +1466,14 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var planSaved = false
     fun exitPlanner() {
+        // uscita senza salvare: via le foto dei punti nuovi, restano quelle della traccia originale
+        if (!planSaved) {
+            val keep = planEditing.value?.waypoints?.flatMap { it.photos }?.toSet() ?: emptySet()
+            planWaypoints.value.flatMap { it.photos }.filter { it !in keep }.forEach { Core.store.deletePhoto(it) }
+        }
+        planSaved = false; planTrash.clear()
         planSelected.value = null
         mode.value = Mode.MAP
         planAnchors.value = emptyList(); planSegments.value = emptyList(); planWaypoints.value = emptyList(); planProfile.value = emptyList()

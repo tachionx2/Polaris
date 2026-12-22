@@ -233,6 +233,7 @@ fun MainScreen(vm: MainVm) {
     androidx.activity.compose.BackHandler(enabled = sheet == Sheet.NONE) {
         when {
             vm.pick.value != null -> vm.cancelPick()
+            mode == Mode.HUD -> vm.mode.value = if (nav.active) Mode.NAV else Mode.MAP
             mode == Mode.PREVIEW -> vm.minimizePreview()
             mode == Mode.MAP && selectedPlace != null -> vm.dismissSelected()
             else -> activity?.moveTaskToBack(true)
@@ -470,7 +471,7 @@ fun MainScreen(vm: MainVm) {
                             Text("▲", color = pal.danger, fontSize = 16.sp, lineHeight = 16.sp)
                             Text("▼", color = pal.textDim, fontSize = 11.sp, lineHeight = 11.sp)
                         }
-                        Text(if (travelUp) "↑" else "N", color = pal.text, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                        Text(if (navOn) (if (navNorthUp) "N" else if (p.tilt3d) "3D" else "2D") else if (travelUp) "↑" else "N", color = pal.text, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 7.dp))
                     }
                     RoundBtn(Icons.Filled.Layers, tr("Mappa", "Map")) { vm.open(Sheet.LAYERS) }

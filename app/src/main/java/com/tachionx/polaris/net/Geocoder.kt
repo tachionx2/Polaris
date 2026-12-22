@@ -40,7 +40,8 @@ object Geocoder {
             .let { if (it.isNotEmpty()) return it }
         val json = try { JSONObject(Http.get(url, fast = true)) } catch (e: Exception) {
             // Photon non risponde: Nominatim (stessi dati OSM, aggiornati ogni giorno), poi le mappe offline
-            runCatching { nominatim(q, near) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            nominatimOrNull(q, near)?.takeIf { it.isNotEmpty() }?.let { return it }
             val off = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.tachionx.polaris.offline.OfflineSearch.search(q, near) }
             if (off.isNotEmpty() || com.tachionx.polaris.offline.OfflineData.readyPacks().isNotEmpty()) return off
             throw e
@@ -62,12 +63,16 @@ object Geocoder {
         // indirizzo con numero civico che Photon non conosce (o nessun risultato): completa con Nominatim
         val number = Regex("\\b(\\d+[a-zA-Z]?)\\b").findAll(q).map { it.value }.lastOrNull()
         val missing = res.isEmpty() || (number != null && res.none { (it.name + " " + it.detail).contains(Regex("\\b" + Regex.escape(number) + "\\b")) })
-        if (missing) runCatching { nominatim(q, near) }.getOrNull()?.let { nom ->
+        if (missing) nominatimOrNull(q, near)?.let { nom ->
             res = (nom + res).distinctBy { it.title.lowercase() + "|" + (it.ll.lat * 2000).toInt() + "|" + (it.ll.lon * 2000).toInt() }
         }
         return res
     }
 
+    private suspend fun nominatimOrNull(q: String, near: LL?): List<Place>? = try { nominatim(q, near) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+
+    private val nomLock = kotlinx.coroutines.sync.Mutex()
     private var lastNominatim = 0L
     private val nomCache = object : LinkedHashMap<String, List<Place>>(32, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, List<Place>>?) = size > 40
@@ -77,9 +82,13 @@ object Geocoder {
     private suspend fun nominatim(q: String, near: LL?): List<Place> {
         val key = q.lowercase().trim()
         synchronized(nomCache) { nomCache[key] }?.let { return it }
-        val wait = 1_100 - (System.currentTimeMillis() - lastNominatim)
-        if (wait > 0) kotlinx.coroutines.delay(wait)
-        lastNominatim = System.currentTimeMillis()
+        // la regola d'uso di Nominatim: al massimo una richiesta al secondo
+        nomLock.lock()
+        try {
+            val wait = 1_100 - (System.currentTimeMillis() - lastNominatim)
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+            lastNominatim = System.currentTimeMillis()
+        } finally { nomLock.unlock() }
         val box = near?.let { String.format(Locale.US, "&viewbox=%.4f,%.4f,%.4f,%.4f", it.lon - 1.5, it.lat + 1.0, it.lon + 1.5, it.lat - 1.0) } ?: ""
         val lang = if (com.tachionx.polaris.data.Lang.english) "en" else "it"
         val url = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=$lang&q=${Http.enc(q)}$box"
@@ -95,6 +104,7 @@ object Geocoder {
                 .filter { it.isNotBlank() }.distinct().joinToString(", ")
             out.add(Place(name, detail, LL(o.getString("lat").toDouble(), o.getString("lon").toDouble()), o.optString("type")))
         }
+        android.util.Log.i("POLAPP", "nominatim '$q' n=${out.size}")
         synchronized(nomCache) { nomCache[key] = out }
         return out
     }

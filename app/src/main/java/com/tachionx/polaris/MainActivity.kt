@@ -225,6 +225,9 @@ class MainActivity : ComponentActivity() {
             "voices" -> android.util.Log.i("POLAPP", "voices=" + Core.voice.voices().joinToString { it.second } + " engines=" + Core.voice.engines().joinToString { it.second })
             // test: lettura simulata del contapassi (gli emulatori non hanno il sensore)
             "steps" -> u.getQueryParameter("v")?.toLongOrNull()?.let { com.tachionx.polaris.fitness.Steps.onCounter(it); com.tachionx.polaris.fitness.Steps.checkGoals(this) }
+            "markhere" -> vm.markHere()
+            "osrm" -> com.tachionx.polaris.net.Router.testSkipPrimary = u.getQueryParameter("on") != "0"
+            "kmztest" -> vm.kmzSelfTest()
             "recsheet" -> vm.openRecord(u.getQueryParameter("who") == "friend")
             "where" -> Core.speakWhereAmI()
             "live" -> vm.followFriend(u.toString())

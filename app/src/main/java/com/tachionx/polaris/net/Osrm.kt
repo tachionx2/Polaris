@@ -55,7 +55,8 @@ object Osrm {
                 val type = m.optString("type"); val mod = m.optString("modifier")
                 val name = st.optString("name").ifBlank { st.optString("ref") }
                 val dest = st.optString("destinations")
-                if (st.optString("ref").startsWith("A") || name.startsWith("A") && name.length <= 4) hw = true
+                if (Regex("(^|[;, ])A ?\\d{1,3}\\b").containsMatchIn(st.optString("ref")) || st.optJSONArray("intersections")?.let { xs ->
+                        (0 until xs.length()).any { xs.getJSONObject(it).optJSONArray("classes")?.toString()?.contains("motorway") == true } } == true) hw = true
                 val code = code(type, mod, s == 0, l, legCount, steps.length() - 1 == s)
                 if (code < 0) continue
                 val exit = m.optInt("exit", 0)

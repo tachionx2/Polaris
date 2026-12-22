@@ -46,6 +46,9 @@ data class Route(
  * Profili: auto, moto, bici, MTB, piedi, fuoristrada; evita autostrade/pedaggi/traghetti/sterrato.
  */
 object Router {
+    /** Solo per le prove: salta Valhalla e usa subito il server di riserva. */
+    @Volatile var testSkipPrimary = false
+
     private val SERVERS = listOf(
         "https://valhalla1.openstreetmap.de/route",
         "https://valhalla2.openstreetmap.de/route",
@@ -116,7 +119,7 @@ object Router {
         req.put("directions_options", JSONObject().put("units", "kilometers").put("language", com.tachionx.polaris.data.Lang.valhalla))
         if (alternates && stops.size == 2) req.put("alternates", 2)
         var last: Exception? = null
-        for (s in SERVERS) {
+        for (s in if (testSkipPrimary) emptyList() else SERVERS) {
             try {
                 val text = Http.postJson(s, req.toString(), fast = true)
                 val root = JSONObject(text)
@@ -133,7 +136,9 @@ object Router {
             }
         }
         // server di riserva (OSRM, FOSSGIS) se Valhalla non risponde
-        if (Http.online()) runCatching { return Osrm.route(stops, p, vehicle, alternates) }.onFailure { last = it as? Exception ?: last }
+        if (Http.online()) try {
+            return Osrm.route(stops, p, vehicle, alternates).also { android.util.Log.i("POLAPP", "route via OSRM n=${it.size}") }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { if (last == null) last = e }
         // senza rete (o server non raggiungibili): calcolo sul telefono con le mappe offline scaricate
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             runCatching { com.tachionx.polaris.offline.OfflineRouter.route(stops, p, vehicle) }.getOrNull()

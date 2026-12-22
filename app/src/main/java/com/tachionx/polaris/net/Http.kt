@@ -35,7 +35,7 @@ object Http {
     }
 
     /** Per percorsi e ricerca: se un server non risponde in pochi secondi si passa subito al successivo. */
-    val quick: OkHttpClient by lazy { client.newBuilder().connectTimeout(7, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build() }
+    val quick: OkHttpClient by lazy { client.newBuilder().connectTimeout(7, TimeUnit.SECONDS).build() }
 
     /** Internet funziona davvero? (prova leggera a un servizio di verifica connessione) */
     suspend fun reachable(): Boolean = withContext(Dispatchers.IO) {

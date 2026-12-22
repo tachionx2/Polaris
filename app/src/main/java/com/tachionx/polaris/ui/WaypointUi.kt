@@ -101,6 +101,7 @@ fun WaypointDialog(
     hint: String,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
+    onRemovePhoto: (String) -> Unit = { Core.store.deletePhoto(it) },
     onSave: (Waypoint) -> Unit,
 ) {
     val pal = LocalPal.current
@@ -157,7 +158,7 @@ fun WaypointDialog(
         confirmButton = {
             TextButton({
                 // le foto originali tolte dall'utente si cancellano solo al salvataggio
-                initial?.photos?.filter { it !in photos }?.forEach { Core.store.deletePhoto(it) }
+                initial?.photos?.filter { it !in photos }?.forEach { onRemovePhoto(it) }
                 onSave(Waypoint(initial?.lat ?: 0.0, initial?.lon ?: 0.0, name.trim().ifBlank { tr("Punto", "Point") }, desc.trim(),
                     photos.getOrNull(0), emoji, photos.getOrNull(1), initial?.time))
             }, enabled = !busy) { Text(tr("Salva", "Save")) }
@@ -181,8 +182,9 @@ fun WaypointEditorHost(vm: MainVm) {
         WpMode.TRACK_ADD -> tr("Nel punto scelto sulla mappa", "At the point chosen on the map")
         else -> ed.ll?.let { Geo.dms(it) } ?: ""
     }
-    WaypointDialog(ed.initial, hint, onDismiss = { vm.wpEdit.value = null },
-        onDelete = if (ed.index >= 0) ({ vm.deleteWaypoint(ed) }) else null) { w -> vm.saveWaypoint(ed, w) }
+    WaypointDialog(ed.initial, hint, onDismiss = { vm.cancelWaypoint() },
+        onDelete = if (ed.index >= 0) ({ vm.deleteWaypoint(ed) }) else null,
+        onRemovePhoto = { vm.removePhoto(ed, it) }) { w -> vm.saveWaypoint(ed, w) }
 }
 
 /** Anteprima di una traccia o di un percorso creato a mano: checkpoint uno alla volta, con quote e dislivelli. */

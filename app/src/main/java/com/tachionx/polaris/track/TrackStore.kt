@@ -51,7 +51,8 @@ class TrackStore(private val ctx: Context) {
     suspend fun save(t: Track) = withContext(Dispatchers.IO) {
         writeTrack(t, File(dir, "${t.id}.pt"))
         File(dir, "${t.id}.json").delete()
-        reload()
+        // aggiorna l'elenco in memoria: niente rilettura di tutte le tracce a ogni salvataggio
+        synchronized(this@TrackStore) { _all.value = (_all.value.filter { it.id != t.id } + t).sortedByDescending { it.created } }
     }
 
     fun saveDraft(t: Track) = runCatching { writeTrack(t, File(draftDir, "${t.id}.pt")) }
@@ -87,7 +88,7 @@ class TrackStore(private val ctx: Context) {
      * raddrizzata secondo l'orientamento dello scatto. Se la riduzione fallisce, copia l'originale.
      */
     suspend fun importPhoto(uri: Uri): String? = withContext(Dispatchers.IO) {
-        val name = "p_${System.currentTimeMillis()}.jpg"
+        val name = "p_${System.currentTimeMillis()}_${photoSeq.incrementAndGet()}.jpg"
         val out = File(photoDir, name)
         val ok = runCatching {
             val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -123,6 +124,8 @@ class TrackStore(private val ctx: Context) {
             name
         }.getOrNull()
     }
+
+    private val photoSeq = java.util.concurrent.atomic.AtomicInteger()
 
     fun deletePhoto(name: String) { runCatching { File(photoDir, name).delete() } }
 
@@ -435,10 +438,14 @@ class TrackStore(private val ctx: Context) {
                 if (isLine) pts.addAll(tuples) else tuples.firstOrNull()?.let {
                     val rawDesc = Regex("<description>(.*?)</description>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1) ?: ""
                     val unesc = rawDesc.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
-                    val srcs = Regex("<img[^>]*src\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE).findAll(unesc).map { m -> m.groupValues[1] }
+                    // CDATA = HTML vero; altrimenti HTML solo se, tolta la codifica XML, contiene davvero dei tag
+                    val isHtml = rawDesc.contains("<![CDATA[") || Regex("<(img|br|p|div|a|b|i|span|table|h\\d)\\b", RegexOption.IGNORE_CASE).containsMatchIn(unesc)
+                    val html = if (rawDesc.contains("<![CDATA[")) rawDesc else unesc
+                    val descText = if (isHtml) kmlText(html) else unesc.replace("&#39;", "'").trim()
+                    val srcs = Regex("<img[^>]*src\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE).findAll(if (isHtml) html else "").map { m -> m.groupValues[1] }
                         .filter { s -> !s.startsWith("http", true) }.distinct().take(2).toList()
                     val photos = srcs.mapNotNull { s -> photoFor(s) }
-                    wps.add(Waypoint(it.lat, it.lon, kmlText(pmName).ifBlank { "Punto" }, kmlText(unesc).take(2000), photos.getOrNull(0), "📍", photos.getOrNull(1)))
+                    wps.add(Waypoint(it.lat, it.lon, kmlText(pmName).ifBlank { "Punto" }, descText.take(2000), photos.getOrNull(0), "📍", photos.getOrNull(1)))
                 }
             }
             if (body.contains("<gx:coord>")) {
