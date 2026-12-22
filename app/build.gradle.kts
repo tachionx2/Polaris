@@ -24,10 +24,12 @@ android {
 
     signingConfigs {
         create("shared") {
-            storeFile = file("polaris-debug.jks")
-            storePassword = "rotta123"
-            keyAlias = "rotta"
-            keyPassword = "rotta123"
+            // la chiave arriva dai segreti di GitHub (variabili d'ambiente); il file nel repo resta solo come riserva temporanea
+            val ksPath = System.getenv("POLARIS_KS_FILE")
+            storeFile = if (!ksPath.isNullOrBlank()) file(ksPath) else file("polaris-debug.jks")
+            storePassword = System.getenv("POLARIS_KS_PASS")?.takeIf { it.isNotBlank() } ?: "rotta123"
+            keyAlias = System.getenv("POLARIS_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "rotta"
+            keyPassword = System.getenv("POLARIS_KS_PASS")?.takeIf { it.isNotBlank() } ?: "rotta123"
         }
     }
 

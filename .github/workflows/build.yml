@@ -17,7 +17,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Chiave di firma dai segreti
+        env:
+          KS_B64: ${{ secrets.POLARIS_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/polaris.jks"
+            echo "POLARIS_KS_FILE=$RUNNER_TEMP/polaris.jks" >> "$GITHUB_ENV"
+          fi
       - name: Compila
+        env:
+          POLARIS_KS_PASS: ${{ secrets.POLARIS_KS_PASS }}
+          POLARIS_KEY_ALIAS: ${{ secrets.POLARIS_KEY_ALIAS }}
         run: gradle :app:assembleRelease --stacktrace
       - name: Rinomina APK
         run: cp app/build/outputs/apk/release/app-release.apk Polaris-${{ github.run_number }}.apk
