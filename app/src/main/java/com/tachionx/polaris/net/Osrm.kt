@@ -58,7 +58,11 @@ object Osrm {
                 if (Regex("(^|[;, ])A ?\\d{1,3}\\b").containsMatchIn(st.optString("ref")) || st.optJSONArray("intersections")?.let { xs ->
                         (0 until xs.length()).any { xs.getJSONObject(it).optJSONArray("classes")?.toString()?.contains("motorway") == true } } == true) hw = true
                 val code = code(type, mod, s == 0, l, legCount, steps.length() - 1 == s)
-                if (code < 0) continue
+                if (code < 0) {
+                    // passo senza istruzione (es. uscita dalla rotonda): distanza e tempo restano nel conto della manovra precedente
+                    mans.lastOrNull()?.let { m -> mans[mans.lastIndex] = m.copy(lengthM = m.lengthM + st.optDouble("distance", 0.0), timeS = m.timeS + st.optDouble("duration", 0.0)) }
+                    continue
+                }
                 val exit = m.optInt("exit", 0)
                 val text = text(code, name, dest, exit, l == legCount - 1)
                 mans.add(Maneuver(code, text, text, "$text.", name, st.optDouble("distance"), st.optDouble("duration"), begin, begin, false, exit, l))

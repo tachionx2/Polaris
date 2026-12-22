@@ -61,7 +61,7 @@ class TripService : Service() {
                     }
                     com.tachionx.polaris.net.LiveShare.session.value != null -> tr("📡 Posizione condivisa in tempo reale", "📡 Sharing live location")
                     Core.anchor.value != null -> tr("Allarme ancora attivo", "Anchor alarm on")
-                    Core.follow.value != null -> tr("Segui traccia: mancano ", "Following track: ") + Geo.formatDist(Core.follow.value!!.remainingM)
+                    Core.follow.value != null -> tr("Segui traccia: mancano ", "Following track: ") + Geo.formatDist(Core.follow.value?.remainingM ?: 0.0)
                     else -> tr("GPS attivo", "GPS on")
                 }
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(ID, build(text))
