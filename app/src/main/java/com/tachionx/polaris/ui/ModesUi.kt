@@ -270,7 +270,6 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
     val segs by vm.planSegments.collectAsState()
     val sel by vm.planSelected.collectAsState()
     var save by remember { mutableStateOf(false) }
-    var addWp by remember { mutableStateOf(false) }
     val line = remember(segs, anchors) { vm.planLine() }
     val dist = remember(line) { Geo.pathLength(line) }
     var asc = 0.0
@@ -296,6 +295,9 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
             Pill(tr("Satellite", "Satellite"), selected = p.layer == MapLayer.SATELLITE, emoji = "🛰️") { vm.settings.update { it.copy(layer = MapLayer.SATELLITE) } }
             Pill(tr("Rilievo", "Relief"), selected = p.layer == MapLayer.TOPO, emoji = "⛰️") { vm.settings.update { it.copy(layer = MapLayer.TOPO) } }
             Pill(tr("Strade", "Roads"), selected = p.layer == MapLayer.STREET, emoji = "🛣️") { vm.settings.update { it.copy(layer = MapLayer.STREET) } }
+        }
+        if (wps.isNotEmpty() && sel == null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            wps.forEachIndexed { i, w -> Pill(w.name.take(18) + if (w.photos.isNotEmpty()) " 📷" else "", emoji = w.emoji) { vm.planEditWaypoint(i) } }
         }
         if (anchors.size >= 2) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             LegendDot(androidx.compose.ui.graphics.Color(0xFF2E9E57)); Text(tr(" Partenza   ", " Start   "), color = pal.textDim, fontSize = 11.sp)
@@ -324,7 +326,7 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
                 RoundBtn(Icons.Filled.Close, tr("Esci", "Exit"), size = 46.dp) { vm.exitPlanner() }
                 RoundBtn(Icons.AutoMirrored.Filled.Undo, tr("Annulla", "Undo"), size = 46.dp) { vm.planUndo() }
                 RoundBtn(null, tr("Aggiungi al mirino", "Add at crosshair"), size = 46.dp, label = "＋", bg = pal.accent, tint = pal.onAccent) { vm.planAddAtCenter() }
-                SecondaryBtn("📍" + if (wps.isNotEmpty()) " ${wps.size}" else "", Modifier.weight(0.7f)) { addWp = true }
+                SecondaryBtn("📍＋", Modifier.weight(0.7f)) { vm.planNewWaypoint() }
                 PrimaryBtn(tr("Salva", "Save"), Modifier.weight(1f)) { save = true }
             }
         }
@@ -337,7 +339,6 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
             confirmButton = { TextButton({ vm.savePlan(name); save = false }) { Text(tr("Salva", "Save")) } },
             dismissButton = { TextButton({ save = false }) { Text(tr("Annulla", "Cancel")) } })
     }
-    if (addWp) WaypointDialog(onDismiss = { addWp = false }) { n, d, photo, e -> vm.planAddWaypoint(n, d, photo, e); addWp = false }
 }
 
 @Composable
@@ -345,31 +346,3 @@ private fun LegendDot(c: androidx.compose.ui.graphics.Color) {
     Box(Modifier.size(10.dp).clip(CircleShape).background(c))
 }
 
-@Composable
-fun WaypointDialog(onDismiss: () -> Unit, onSave: (String, String, String?, String) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf("") }
-    var desc by remember { mutableStateOf("") }
-    var photo by remember { mutableStateOf<String?>(null) }
-    var emoji by remember { mutableStateOf("📍") }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { photo = Core.store.importPhoto(uri) }
-    }
-    AlertDialog(onDismissRequest = onDismiss,
-        title = { Text(tr("Punto di interesse", "Point of interest")) },
-        text = {
-            Column {
-                Text(tr("Verrà posizionato al mirino, al centro della mappa", "Placed at the crosshair, in the map center"), fontSize = 12.sp)
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("📍", "📸", "⛰️", "💧", "⛺", "⚠️", "🍴", "⛽", "🅿️", "🏁").forEach { e -> Pill(e, selected = emoji == e) { emoji = e } }
-                }
-                OutlinedTextField(name, { name = it }, label = { Text(tr("Nome", "Name")) }, singleLine = true)
-                OutlinedTextField(desc, { desc = it }, label = { Text(tr("Note", "Notes")) })
-                TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Text(if (photo != null) tr("✓ Foto aggiunta", "✓ Photo added") else tr("Aggiungi foto", "Add photo"))
-                }
-            }
-        },
-        confirmButton = { TextButton({ onSave(name, desc, photo, emoji) }) { Text(tr("Aggiungi", "Add")) } },
-        dismissButton = { TextButton(onDismiss) { Text(tr("Annulla", "Cancel")) } })
-}

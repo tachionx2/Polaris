@@ -36,6 +36,8 @@ class RecSession(
 ) {
     private val buf = ArrayList<TrackPoint>()
     private val segStarts = ArrayList<Int>()
+    /** Punti segnati durante la registrazione (con nota e foto). */
+    val waypoints = ArrayList<Waypoint>()
     private val _live = MutableStateFlow(RecLive())
     val live: StateFlow<RecLive> = _live
     private val _line = MutableStateFlow<List<LL>>(emptyList())
@@ -165,7 +167,7 @@ class RecSession(
         val paused = s.pausedMs + if (s.paused) ended - s.pauseStart else 0
         return Track(
             id = id, name = name, kind = TrackKind.RECORDED, vehicle = vehicle, created = startedAt,
-            points = pts, activity = sport.id, subject = subject,
+            points = pts, waypoints = synchronized(waypoints) { ArrayList(waypoints) }, activity = sport.id, subject = subject,
             laps = s.laps, segStarts = synchronized(buf) { ArrayList(segStarts) },
             startedAt = startedAt, endedAt = ended, pausedMs = paused,
         )

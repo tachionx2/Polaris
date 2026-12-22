@@ -225,6 +225,8 @@ fun MainScreen(vm: MainVm) {
     }
     val returnOffer by vm.returnOffer.collectAsState()
     val selectedPlace by vm.selected.collectAsState()
+    val trackPrev by vm.trackPreview.collectAsState()
+    WaypointEditorHost(vm)
     val pendingDests by vm.destinations.collectAsState()
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     // Indietro non chiude mai l'app perdendo il lavoro: chiude il mirino, riduce l'anteprima, poi manda l'app in secondo piano
@@ -514,6 +516,8 @@ fun MainScreen(vm: MainVm) {
                 .onGloballyPositioned { vm.bottomPx.value = it.size.height }) {
                 if (pick != null) {
                     Box(Modifier.navigationBarsPadding()) { PickPanel(vm) }
+                } else if (trackPrev != null && mode == Mode.MAP) {
+                    Box(Modifier.navigationBarsPadding()) { TrackPreviewPanel(vm) }
                 } else {
                 if (mode == Mode.MAP || mode == Mode.NAV) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
@@ -521,6 +525,15 @@ fun MainScreen(vm: MainVm) {
                         // le registrazioni occupano lo spazio libero senza mai schiacciare il pulsante SOS
                         Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.BottomEnd) {
                             if (recording) RecordingChip { vm.openRecord() }
+                        }
+                        // in viaggio: un tocco segna il punto esatto in cui sei (nome, nota, foto)
+                        if (nav.active || trackFollow != null || selfRec != null) {
+                            Spacer(Modifier.width(10.dp))
+                            Box(Modifier.requiredSize(54.dp).satin(pal, CircleShape).clickable { vm.markHere() }, contentAlignment = Alignment.Center) {
+                                Text("📍", fontSize = 20.sp)
+                                Text("+", color = pal.accent, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 9.dp))
+                            }
                         }
                         Spacer(Modifier.width(10.dp))
                         Box(

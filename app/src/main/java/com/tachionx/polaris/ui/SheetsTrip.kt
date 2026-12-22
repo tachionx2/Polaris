@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -354,18 +355,22 @@ fun TrackSheet(vm: MainVm) {
             TrackAnalysisView(track, prof, onChangeSport = if (track.kind == TrackKind.RECORDED || track.points.any { it.time != null }) ({ pickSport = true }) else null)
             track.fuelLiters?.let { Text(tr("Carburante stimato: ", "Estimated fuel: ") + "${f1(it)} l", color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
         }
-        if (track.waypoints.isNotEmpty()) {
-            SectionTitle(tr("Punti", "Waypoints") + " (${track.waypoints.size})")
-            track.waypoints.take(30).forEach { w ->
-                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(w.emoji, fontSize = 16.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(w.name, color = pal.text, fontSize = 14.sp)
-                        if (w.desc.isNotBlank()) Text(w.desc, color = pal.textDim, fontSize = 12.sp, maxLines = 2)
-                    }
-                    if (w.photo != null) PhotoThumb(Core.store.photoFile(w.photo))
+        // Punti di interesse / checkpoint: tocco = modifica (nome, nota, foto) o elimina; ＋ = nuovo punto scelto sulla mappa
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SectionTitle(tr("Punti", "Waypoints") + if (track.waypoints.isNotEmpty()) " (${track.waypoints.size})" else "") }
+            Text("＋ " + tr("Punto", "Point"), color = pal.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.pickWaypointFor(track) }.padding(horizontal = 10.dp, vertical = 6.dp))
+        }
+        track.waypoints.forEachIndexed { i, w ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { vm.editTrackWaypoint(track, i) }.padding(vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(w.emoji, fontSize = 16.sp)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(w.name, color = pal.text, fontSize = 14.sp)
+                    if (w.desc.isNotBlank()) Text(w.desc, color = pal.textDim, fontSize = 12.sp, maxLines = 2)
                 }
+                w.photos.forEach { ph -> Spacer(Modifier.width(6.dp)); PhotoSmall(ph, 44.dp) }
             }
         }
         SectionTitle(tr("Azioni", "Actions"))
@@ -374,6 +379,8 @@ fun TrackSheet(vm: MainVm) {
             else PrimaryBtn(tr("Segui traccia", "Follow track"), Modifier.weight(1f)) { vm.followTrack(track, false) }
             SecondaryBtn(tr("Mostra", "Show"), Modifier.weight(0.7f)) { vm.showTrack(track); vm.close() }
         }
+        if (track.points.size >= 2 || track.waypoints.isNotEmpty())
+            SecondaryBtn("👁 " + tr("Anteprima del percorso, punto per punto", "Preview the route, point by point"), Modifier.fillMaxWidth().padding(top = 8.dp)) { vm.startTrackPreview(track) }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (track.kind != TrackKind.ITINERARY) SecondaryBtn(tr("Al contrario", "Reversed"), Modifier.weight(1f)) { vm.followTrack(track, true) }
             SecondaryBtn(tr("Vai all'inizio", "Go to start"), Modifier.weight(1f)) { vm.navigateToTrackStart(track) }

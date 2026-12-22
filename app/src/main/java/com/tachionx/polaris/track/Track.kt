@@ -26,8 +26,13 @@ data class Waypoint(
     val desc: String = "",
     val photo: String? = null,
     val emoji: String = "📍",
+    /** Seconda foto (al massimo due per punto, ridotte per non occupare spazio). */
+    val photo2: String? = null,
+    /** Istante in cui è stato segnato durante il viaggio (null = messo a tavolino). */
+    val time: Long? = null,
 ) {
     val ll get() = LL(lat, lon)
+    val photos: List<String> get() = listOfNotNull(photo, photo2)
 }
 
 data class TrackStats(
@@ -97,6 +102,7 @@ data class Track(
             wps.put(
                 JSONObject().put("lat", w.lat).put("lon", w.lon).put("name", w.name)
                     .put("desc", w.desc).put("photo", w.photo ?: JSONObject.NULL).put("emoji", w.emoji)
+                    .apply { w.photo2?.let { put("photo2", it) }; w.time?.let { put("t", it) } }
             )
         }
         val o = JSONObject()
@@ -179,6 +185,8 @@ data class Track(
                         x.getDouble("lat"), x.getDouble("lon"), x.optString("name"), x.optString("desc"),
                         if (x.isNull("photo")) null else x.optString("photo").ifBlank { null },
                         x.optString("emoji", "📍"),
+                        if (x.isNull("photo2")) null else x.optString("photo2").ifBlank { null },
+                        if (x.has("t")) x.optLong("t") else null,
                     )
                 )
             }

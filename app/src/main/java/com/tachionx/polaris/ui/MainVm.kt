@@ -36,7 +36,13 @@ import java.util.Date
 
 enum class Mode { MAP, PREVIEW, NAV, PLAN, HUD }
 enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP, SHARE, RECORD, FITNESS, MYPLACES }
-enum class PickTarget { ORIGIN, DEST, STOP, PIN, PARKING }
+enum class PickTarget { ORIGIN, DEST, STOP, PIN, PARKING, WAYPOINT }
+/** Dove va il punto di interesse che si sta creando o modificando. */
+enum class WpMode { HERE, TRACK_ADD, TRACK_EDIT, PLAN_ADD, PLAN_EDIT }
+data class WpEdit(val mode: WpMode, val ll: LL?, val index: Int = -1, val initial: Waypoint? = null, val track: Track? = null)
+/** Tappa dell'anteprima di una traccia: partenza, punti di interesse in ordine lungo il tracciato, arrivo. */
+data class Checkpoint(val ll: LL, val title: String, val emoji: String, val desc: String, val photos: List<String>,
+                      val distM: Double, val ele: Double?, val toNext: String?, val wpIndex: Int?, val bearing: Double)
 /** Cosa sta cercando l'utente nella scheda di ricerca. */
 enum class SearchFor { DEST, ORIGIN, STOP }
 
@@ -766,6 +772,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun cancelPick() {
         if (pick.value == PickTarget.PIN) map?.setMarker(selected.value?.ll)
+        if (pick.value == PickTarget.WAYPOINT) wpPickTrack?.let { pick.value = null; openTrack(it); return }
         pick.value = null
     }
 
@@ -805,6 +812,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 PickTarget.STOP -> addDestination(p)
                 PickTarget.PIN -> showPlace(p)
                 PickTarget.PARKING -> { saveParking(ll); showParking() }
+                PickTarget.WAYPOINT -> wpPickTrack?.let { t -> wpEdit.value = WpEdit(WpMode.TRACK_ADD, ll, track = t) }
             }
         }
     }
@@ -1171,11 +1179,186 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         refreshPlanMap(); updatePlanProfile()
     }
 
-    fun planAddWaypoint(name: String, desc: String, photo: String?, emoji: String) {
-        // il punto va dove sta il mirino al centro della mappa
+    // ------------------------- PUNTI DI INTERESSE / CHECKPOINT -------------------------
+
+    val wpEdit = MutableStateFlow<WpEdit?>(null)
+    private var wpPickTrack: Track? = null
+
+    /** Pianificatore: nuovo punto al mirino. */
+    fun planNewWaypoint() {
         val at = map?.screenCenter() ?: planAnchors.value.lastOrNull() ?: return
-        planWaypoints.value = planWaypoints.value + Waypoint(at.lat, at.lon, name.ifBlank { tr("Punto", "Point") }, desc, photo, emoji)
-        refreshPlanMap()
+        wpEdit.value = WpEdit(WpMode.PLAN_ADD, at)
+    }
+
+    fun planEditWaypoint(i: Int) {
+        val w = planWaypoints.value.getOrNull(i) ?: return
+        wpEdit.value = WpEdit(WpMode.PLAN_EDIT, w.ll, i, w)
+    }
+
+    /** In viaggio (navigazione, segui traccia, registrazione): punto esattamente dove sei. */
+    fun markHere() {
+        val ll = myLL ?: run { Core.toast(tr("In attesa del segnale GPS…", "Waiting for GPS signal…")); return }
+        wpEdit.value = WpEdit(WpMode.HERE, ll)
+    }
+
+    /** Traccia salvata: aggiungi un punto scegliendolo sulla mappa. */
+    fun pickWaypointFor(t: Track) {
+        wpPickTrack = t
+        showTrack(t)
+        startPick(PickTarget.WAYPOINT, t.lls.getOrNull(t.lls.size / 2) ?: t.waypoints.firstOrNull()?.ll)
+    }
+
+    fun editTrackWaypoint(t: Track, i: Int) {
+        val w = t.waypoints.getOrNull(i) ?: return
+        wpEdit.value = WpEdit(WpMode.TRACK_EDIT, w.ll, i, w, t)
+    }
+
+    fun saveWaypoint(e: WpEdit, w0: Waypoint) {
+        wpEdit.value = null
+        val ll = e.initial?.ll ?: e.ll ?: return
+        val w = w0.copy(lat = ll.lat, lon = ll.lon, time = w0.time ?: if (e.mode == WpMode.HERE) System.currentTimeMillis() else null)
+        when (e.mode) {
+            WpMode.PLAN_ADD -> { planWaypoints.value = planWaypoints.value + w; refreshPlanMap() }
+            WpMode.PLAN_EDIT -> { planWaypoints.value = planWaypoints.value.mapIndexed { i, x -> if (i == e.index) w else x }; refreshPlanMap() }
+            WpMode.TRACK_ADD -> e.track?.let { t ->
+                val nt = t.copy(waypoints = t.waypoints + w)
+                updateTrack(nt)
+                if (trackPreview.value == null) { selectedTrack.value = nt; sheet.value = Sheet.TRACK }
+            }
+            WpMode.TRACK_EDIT -> e.track?.let { t -> updateTrack(t.copy(waypoints = t.waypoints.mapIndexed { i, x -> if (i == e.index) w else x })) }
+            WpMode.HERE -> saveHere(w)
+        }
+    }
+
+    fun deleteWaypoint(e: WpEdit) {
+        wpEdit.value = null
+        e.initial?.photos?.forEach { Core.store.deletePhoto(it) }
+        when (e.mode) {
+            WpMode.PLAN_EDIT -> { planWaypoints.value = planWaypoints.value.filterIndexed { i, _ -> i != e.index }; refreshPlanMap() }
+            WpMode.TRACK_EDIT -> e.track?.let { t -> updateTrack(t.copy(waypoints = t.waypoints.filterIndexed { i, _ -> i != e.index })) }
+            else -> {}
+        }
+    }
+
+    /** Il punto segnato in viaggio finisce nella registrazione in corso, nella traccia che stai seguendo o nei "Punti segnalati" del giorno. */
+    private fun saveHere(w: Waypoint) {
+        Core.recorder.self.value?.let { r ->
+            synchronized(r.waypoints) { r.waypoints.add(w) }
+            Core.toast(tr("Punto aggiunto alla registrazione", "Point added to the recording")); return
+        }
+        Core.follow.value?.let { fl ->
+            val t = fl.track.copy(waypoints = fl.track.waypoints + w)
+            Core.follow.value = fl.copy(track = t)
+            updateTrack(t)
+            Core.toast(tr("Punto aggiunto a ", "Point added to ") + t.name); return
+        }
+        viewModelScope.launch {
+            val day = java.text.SimpleDateFormat("d MMM yyyy", com.tachionx.polaris.data.Lang.locale).format(java.util.Date())
+            val name = tr("Punti segnalati · ", "Marked points · ") + day
+            val ex = Core.store.all.value.firstOrNull { it.kind == TrackKind.ITINERARY && it.name == name && it.points.isEmpty() }
+            val t = ex?.copy(waypoints = ex.waypoints + w)
+                ?: Track("w${System.currentTimeMillis()}", name, TrackKind.ITINERARY, settings.value.vehicle.name, System.currentTimeMillis(), emptyList(), listOf(w))
+            Core.store.save(t)
+            Core.toast(tr("Punto salvato in Tracce → ", "Point saved in Tracks → ") + name)
+        }
+    }
+
+    private fun updateTrack(t: Track) {
+        viewModelScope.launch {
+            Core.store.save(t)
+            if (selectedTrack.value?.id == t.id) selectedTrack.value = t
+            if (shownTrack.value?.id == t.id) { shownTrack.value = t; map?.setStops(t.waypoints.map { it.ll }) }
+            Core.follow.value?.takeIf { it.track.id == t.id }?.let { Core.follow.value = it.copy(track = t) }
+            if (trackPreview.value != null && previewTrackId == t.id) buildCheckpoints(t, keep = true)
+        }
+    }
+
+    // ------------------------- ANTEPRIMA DI UNA TRACCIA -------------------------
+
+    val trackPreview = MutableStateFlow<Int?>(null)
+    val checkpoints = MutableStateFlow<List<Checkpoint>>(emptyList())
+    private var previewTrackId: String? = null
+
+    fun startTrackPreview(t: Track) {
+        previewTrackId = t.id
+        sheet.value = Sheet.NONE
+        showTrack(t)
+        buildCheckpoints(t, keep = false)
+    }
+
+    private fun buildCheckpoints(t: Track, keep: Boolean) {
+        val pts = t.lls
+        val cum = DoubleArray(pts.size)
+        for (i in 1 until pts.size) cum[i] = cum[i - 1] + Geo.dist(pts[i - 1], pts[i])
+        val prof = trackProfile.value.takeIf { selectedTrack.value?.id == t.id }.orEmpty()
+        fun eleAt(i: Int?, d: Double): Double? {
+            i?.let { t.points.getOrNull(it)?.ele }?.let { return it }
+            if (prof.size < 2) return null
+            val k = prof.indexOfFirst { it.first >= d }.let { if (it <= 0) 1 else it }.coerceAtMost(prof.lastIndex)
+            val (d0, e0) = prof[k - 1]; val (d1, e1) = prof[k]
+            return if (d1 > d0) e0 + (e1 - e0) * ((d - d0) / (d1 - d0)).coerceIn(0.0, 1.0) else e0
+        }
+        fun brg(i: Int): Double {
+            if (pts.size < 2) return 0.0
+            val a = pts[(i - 2).coerceAtLeast(0)]; val b = pts[(i + 2).coerceAtMost(pts.lastIndex)]
+            return if (Geo.dist(a, b) > 1) Geo.bearing(a, b) else 0.0
+        }
+        data class Raw(val ll: LL, val title: String, val emoji: String, val desc: String, val photos: List<String>, val idx: Int?, val d: Double, val wp: Int?)
+        val raw = ArrayList<Raw>()
+        if (pts.size >= 2) {
+            raw.add(Raw(pts.first(), tr("Partenza", "Start"), "🟢", "", emptyList(), 0, 0.0, null))
+            t.waypoints.forEachIndexed { wi, w ->
+                var bi = 0; var bd = Double.MAX_VALUE
+                for (i in pts.indices) { val dd = Geo.dist(pts[i], w.ll); if (dd < bd) { bd = dd; bi = i } }
+                raw.add(Raw(w.ll, w.name, w.emoji, w.desc, w.photos, bi, cum[bi], wi))
+            }
+            raw.add(Raw(pts.last(), tr("Arrivo", "End"), "🏁", "", emptyList(), pts.lastIndex, cum.last(), null))
+        } else {
+            var d = 0.0
+            t.waypoints.forEachIndexed { wi, w ->
+                if (wi > 0) d += Geo.dist(t.waypoints[wi - 1].ll, w.ll)
+                raw.add(Raw(w.ll, w.name, w.emoji, w.desc, w.photos, null, d, wi))
+            }
+        }
+        val sorted = raw.sortedWith(compareBy({ it.d }, { if (it.wp == null && it.d == 0.0) -1 else 0 }))
+        val list = sorted.mapIndexed { i, r ->
+            val next = sorted.getOrNull(i + 1)
+            val toNext = next?.let { n ->
+                var up = 0.0; var dn = 0.0
+                if (r.idx != null && n.idx != null && n.idx > r.idx) {
+                    var prev: Double? = null
+                    var j = r.idx
+                    while (j <= n.idx) {
+                        eleAt(j, cum[j])?.let { e -> prev?.let { p -> if (e > p) up += e - p else dn += p - e }; prev = e }
+                        j += maxOf(1, (n.idx - r.idx) / 200)
+                    }
+                }
+                tr("prossimo tra ", "next in ") + Geo.formatDist(n.d - r.d) + if (up + dn > 5) " · +${up.toInt()} / −${dn.toInt()} m" else ""
+            }
+            Checkpoint(r.ll, r.title, r.emoji, r.desc, r.photos, r.d, eleAt(r.idx, r.d), toNext, r.wp, r.idx?.let { brg(it) } ?: 0.0)
+        }
+        checkpoints.value = list
+        if (list.isEmpty()) { Core.toast(tr("Nessun punto da mostrare", "Nothing to preview")); trackPreview.value = null; return }
+        showCheckpoint(if (keep) (trackPreview.value ?: 0).coerceIn(0, list.lastIndex) else 0)
+    }
+
+    fun showCheckpoint(i: Int) {
+        val c = checkpoints.value.getOrNull(i) ?: return
+        trackPreview.value = i
+        map?.setMarker(c.ll)
+        map?.moveToUpper(c.ll, 16.0, c.bearing)
+    }
+
+    fun editPreviewWaypoint(wi: Int) {
+        val t = Core.store.all.value.firstOrNull { it.id == previewTrackId } ?: return
+        editTrackWaypoint(t, wi)
+    }
+
+    fun closeTrackPreview() {
+        trackPreview.value = null
+        map?.setMarker(null)
+        val t = Core.store.all.value.firstOrNull { it.id == previewTrackId } ?: shownTrack.value
+        if (t != null) openTrack(t)
     }
 
     fun planLine(): List<LL> {

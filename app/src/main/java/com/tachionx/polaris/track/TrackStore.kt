@@ -76,20 +76,61 @@ class TrackStore(private val ctx: Context) {
     suspend fun delete(t: Track) = withContext(Dispatchers.IO) {
         File(dir, "${t.id}.json").delete()
         File(dir, "${t.id}.pt").delete()
-        t.waypoints.mapNotNull { it.photo }.forEach { File(photoDir, it).delete() }
+        t.waypoints.flatMap { it.photos }.forEach { File(photoDir, it).delete() }
         reload()
     }
 
     fun photoFile(name: String) = File(photoDir, name)
 
+    /**
+     * Copia una foto ridotta (lato lungo max 1600 px, JPEG 80%: di solito 200–400 kB),
+     * raddrizzata secondo l'orientamento dello scatto. Se la riduzione fallisce, copia l'originale.
+     */
     suspend fun importPhoto(uri: Uri): String? = withContext(Dispatchers.IO) {
-        runCatching {
-            val name = "p_${System.currentTimeMillis()}.jpg"
-            ctx.contentResolver.openInputStream(uri)?.use { input ->
-                File(photoDir, name).outputStream().use { input.copyTo(it) }
+        val name = "p_${System.currentTimeMillis()}.jpg"
+        val out = File(photoDir, name)
+        val ok = runCatching {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+            val longSide = maxOf(o.outWidth, o.outHeight)
+            if (longSide <= 0) error("no image")
+            var sample = 1
+            while (longSide / (sample * 2) >= 1600) sample *= 2
+            var bmp = ctx.contentResolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: error("decode")
+            val rot = runCatching {
+                ctx.contentResolver.openInputStream(uri)?.use { s ->
+                    when (androidx.exifinterface.media.ExifInterface(s).getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                        6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f
+                    }
+                } ?: 0f
+            }.getOrDefault(0f)
+            val scale = 1600f / maxOf(bmp.width, bmp.height)
+            if (scale < 1f || rot != 0f) {
+                val m = android.graphics.Matrix().apply { if (scale < 1f) postScale(scale, scale); if (rot != 0f) postRotate(rot) }
+                val b2 = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+                if (b2 !== bmp) bmp.recycle()
+                bmp = b2
             }
+            out.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }
+            bmp.recycle()
+            true
+        }.getOrDefault(false)
+        if (ok) return@withContext name
+        runCatching {
+            ctx.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
             name
         }.getOrNull()
+    }
+
+    fun deletePhoto(name: String) { runCatching { File(photoDir, name).delete() } }
+
+    /** File temporaneo per uno scatto con la fotocamera (poi ridotto con importPhoto). */
+    fun captureTarget(): Pair<File, Uri> {
+        val d = File(ctx.cacheDir, "share").apply { mkdirs() }
+        val f = File(d, "shot_${System.currentTimeMillis()}.jpg")
+        return f to androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
     }
 
     // ---------------------------- EXPORT ----------------------------
@@ -161,8 +202,7 @@ class TrackStore(private val ctx: Context) {
             z.putNextEntry(ZipEntry("track.json"))
             z.write(t.toJson().toString().toByteArray())
             z.closeEntry()
-            for (w in t.waypoints) {
-                val p = w.photo ?: continue
+            for (p in t.waypoints.flatMap { it.photos }) {
                 val f = File(photoDir, p)
                 if (!f.exists()) continue
                 z.putNextEntry(ZipEntry("photos/$p"))
@@ -222,7 +262,7 @@ class TrackStore(private val ctx: Context) {
                 e = z.nextEntry
             }
         }
-        return track?.let { t -> t.copy(waypoints = t.waypoints.map { w -> w.copy(photo = w.photo?.let { renamed[it] ?: it }) }) }
+        return track?.let { t -> t.copy(waypoints = t.waypoints.map { w -> w.copy(photo = w.photo?.let { renamed[it] ?: it }, photo2 = w.photo2?.let { renamed[it] ?: it }) }) }
     }
 
     private fun parseIso(s: String): Long? = runCatching {
