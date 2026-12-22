@@ -1225,7 +1225,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     /** Prova interna: percorre il tragitto attivo con posizioni simulate (una al secondo) alla velocità data. */
     fun simNav(kmh: Double) {
-        val r = Core.nav.state.value.route ?: return
+        var r = Core.nav.state.value.route ?: return
         Core.location.simulated = true
         Core.voice.testLog = true
         viewModelScope.launch {
@@ -1234,6 +1234,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             var i = 0
             var lastLeg = -1
             while (Core.nav.state.value.active && !Core.nav.state.value.arrived && d <= r.cum.last() + v) {
+                // percorso ricalcolato (tappa aggiunta o tolta): si riparte dal nuovo tracciato
+                Core.nav.state.value.route?.let { nr -> if (nr !== r) { r = nr; d = 0.0; i = 0 } }
                 val dd = d.coerceAtMost(r.cum.last())
                 while (i < r.points.size - 2 && r.cum[i + 1] < dd) i++
                 val seg = (r.cum[i + 1] - r.cum[i]).takeIf { it > 0 } ?: 1.0
