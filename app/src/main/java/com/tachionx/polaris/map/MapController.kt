@@ -207,7 +207,11 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
     }
 
     /** Evidenzia il tratto della prossima svolta (40 m prima, 30 m dopo). */
+    /** Solo per le prove su emulatore, il cui driver grafico va in crash su questo tratto evidenziato. */
+    var testNoManeuver = false
+
     fun setManeuver(r: Route?, beginIndex: Int?) {
+        if (testNoManeuver) return
         if (r == null || beginIndex == null || beginIndex <= 0 || beginIndex >= r.points.size) { set("maneuver", line(emptyList())); return }
         val c = r.cum[beginIndex]
         val out = ArrayList<LL>()

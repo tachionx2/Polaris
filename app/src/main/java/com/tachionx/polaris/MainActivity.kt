@@ -226,6 +226,8 @@ class MainActivity : ComponentActivity() {
             // test: lettura simulata del contapassi (gli emulatori non hanno il sensore)
             "steps" -> u.getQueryParameter("v")?.toLongOrNull()?.let { com.tachionx.polaris.fitness.Steps.onCounter(it); com.tachionx.polaris.fitness.Steps.checkGoals(this) }
             "markhere" -> vm.markHere()
+            "nomaneuver" -> vm.map?.testNoManeuver = true
+            "simnav" -> vm.simNav(u.getQueryParameter("kmh")?.toDoubleOrNull() ?: 50.0)
             "osrm" -> { com.tachionx.polaris.net.Router.testSkipPrimary = u.getQueryParameter("on") != "0"; if (vm.destinations.value.isNotEmpty()) vm.planRoute() }
             "kmztest" -> vm.kmzSelfTest()
             "recsheet" -> vm.openRecord(u.getQueryParameter("who") == "friend")

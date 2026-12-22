@@ -380,7 +380,7 @@ fun TrackSheet(vm: MainVm) {
             SecondaryBtn(tr("Mostra", "Show"), Modifier.weight(0.7f)) { vm.showTrack(track); vm.close() }
         }
         if (track.points.size >= 2 || track.waypoints.isNotEmpty())
-            SecondaryBtn("👁 " + tr("Anteprima del percorso, punto per punto", "Preview the route, point by point"), Modifier.fillMaxWidth().padding(top = 8.dp)) { vm.startTrackPreview(track) }
+            SecondaryBtn(tr("Anteprima punto per punto", "Point-by-point preview"), Modifier.fillMaxWidth().padding(top = 8.dp)) { vm.startTrackPreview(track) }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (track.kind != TrackKind.ITINERARY) SecondaryBtn(tr("Al contrario", "Reversed"), Modifier.weight(1f)) { vm.followTrack(track, true) }
             SecondaryBtn(tr("Vai all'inizio", "Go to start"), Modifier.weight(1f)) { vm.navigateToTrackStart(track) }

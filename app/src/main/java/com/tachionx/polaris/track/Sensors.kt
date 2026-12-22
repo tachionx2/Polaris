@@ -41,12 +41,16 @@ class LocationRepo(ctx: Context) {
     private var lastBearing: Float? = null
 
     private val listener = object : LocationListener {
-        override fun onLocationChanged(location: Location) = handle(location)
+        override fun onLocationChanged(location: Location) { if (!simulated) handle(location) }
         override fun onProviderEnabled(provider: String) {}
         override fun onProviderDisabled(provider: String) {}
         @Deprecated("Deprecated in Java")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
     }
+
+    /** Solo per le prove automatiche: posizioni simulate lungo il percorso al posto del GPS. */
+    @Volatile var simulated = false
+    fun inject(l: Location) = handle(l)
 
     private fun handle(l: Location) {
         // Ignora le posizioni di rete quando c'è un GPS buono e recente

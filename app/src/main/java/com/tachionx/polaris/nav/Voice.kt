@@ -120,7 +120,11 @@ class Voice(private val ctx: Context) : TextToSpeech.OnInitListener {
      * [priority]: 2 = istruzione di svolta imminente (interrompe tutto e non viene interrotta da messaggi minori),
      * 1 = avvisi urgenti, 0 = normali (in coda).
      */
+    @Volatile var testLog = false
+
     fun say(text: String, urgent: Boolean = false, force: Boolean = false, priority: Int = if (urgent) 1 else 0) {
+        if (testLog) android.util.Log.i("POLAPP", "say p=$priority d=${com.tachionx.polaris.Core.nav.state.value.distToNext.toInt()} " +
+            "kmh=${com.tachionx.polaris.Core.location.fix.value?.kmh?.toInt()} '$text'")
         if ((!enabled && !force) || !ready || text.isBlank()) return
         val t = tts ?: return
         applyLocale()

@@ -1223,6 +1223,38 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         wpEdit.value = WpEdit(WpMode.TRACK_EDIT, w.ll, i, w, t)
     }
 
+    /** Prova interna: percorre il tragitto attivo con posizioni simulate (una al secondo) alla velocità data. */
+    fun simNav(kmh: Double) {
+        val r = Core.nav.state.value.route ?: return
+        Core.location.simulated = true
+        Core.voice.testLog = true
+        viewModelScope.launch {
+            val v = kmh / 3.6
+            var d = 0.0
+            var i = 0
+            var lastLeg = -1
+            while (Core.nav.state.value.active && !Core.nav.state.value.arrived && d <= r.cum.last() + v) {
+                val dd = d.coerceAtMost(r.cum.last())
+                while (i < r.points.size - 2 && r.cum[i + 1] < dd) i++
+                val seg = (r.cum[i + 1] - r.cum[i]).takeIf { it > 0 } ?: 1.0
+                val ll = Geo.interpolate(r.points[i], r.points[i + 1], ((dd - r.cum[i]) / seg).coerceIn(0.0, 1.0))
+                Core.location.inject(android.location.Location("gps").apply {
+                    latitude = ll.lat; longitude = ll.lon; speed = v.toFloat(); bearing = Geo.bearing(r.points[i], r.points[i + 1]).toFloat()
+                    accuracy = 5f; time = System.currentTimeMillis(); altitude = 240.0
+                })
+                val s = Core.nav.state.value
+                if (s.legIndex != lastLeg) { lastLeg = s.legIndex; android.util.Log.i("POLAPP", "sim leg=${s.legIndex} stops=${s.stops.size} rem=${s.remainingM.toInt()}") }
+                d += v
+                delay(1000)
+            }
+            val s = Core.nav.state.value
+            android.util.Log.i("POLAPP", "sim end arrived=${s.arrived} active=${s.active} offRoute=${s.offRoute} rem=${s.remainingM.toInt()}")
+            delay(15_000)
+            android.util.Log.i("POLAPP", "sim after mode=${mode.value} returnOffer=${returnOffer.value != null} dests=${destinations.value.size}")
+            Core.location.simulated = false
+        }
+    }
+
     /** Prova interna: esporta in KMZ l'ultima traccia con punti (aggiungendo una foto di prova) e la reimporta. */
     fun kmzSelfTest() {
         viewModelScope.launch {

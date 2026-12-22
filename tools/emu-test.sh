@@ -37,6 +37,7 @@ fix 45.0703 7.6869
 adb shell am start -n $PKG/.MainActivity
 sleep 25; fix 45.0705 7.6870; sleep 8
 shot 01_map
+deep "polaris://nomaneuver"; sleep 1
 
 # 1) Posizione in tempo reale: avvio e lettura del link
 deep "polaris://share?min=15\&fast=1"; sleep 6
@@ -143,20 +144,20 @@ adb shell input keyevent 4; sleep 2
 deep "polaris://recstop"; sleep 5
 shot 15_track_self
 # punti di interesse: anteprima punto per punto, nuovo punto dalla mappa, modifica, KMZ andata e ritorno
-adb shell input swipe 540 1900 540 500 500; sleep 2
+for k in 1 2 3 4; do adb shell input swipe 540 1900 540 500 300; sleep 1; done
 shot 15a_track_points
-tapText "👁"; sleep 4
+tapText "Anteprima punto"; sleep 4
 shot 15b_track_preview
 tapText "Avanti"; sleep 3
 shot 15c_track_preview_2
 adb shell input keyevent 4; sleep 3
-adb shell input swipe 540 1900 540 500 500; sleep 2
+for k in 1 2 3 4; do adb shell input swipe 540 1900 540 500 300; sleep 1; done
 tapText "＋ Punto"; sleep 4
 shot 15d_pick_point
 tapText "Conferma punto"; sleep 5
 shot 15e_point_dialog
 tapText "Salva"; sleep 3
-adb shell input swipe 540 1900 540 500 500; sleep 2
+for k in 1 2 3 4; do adb shell input swipe 540 1900 540 500 300; sleep 1; done
 shot 15f_track_with_points
 deep "polaris://kmztest"; sleep 8
 adb shell input keyevent 4; sleep 3
@@ -231,6 +232,19 @@ adb shell input keyevent 4; sleep 2
 deep "polaris://navigate?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova"; sleep 18
 tapText "Avvia"; sleep 8
 shot 10_nav
+# viaggio simulato lungo il percorso a 45 km/h: voce, segna punto, tappe, arrivo, proposta di ritorno
+deep "polaris://simnav?kmh=45"; sleep 25
+shot 10a_nav_moving
+deep "polaris://markhere"; sleep 3
+shot 10b_nav_mark
+tapText "Annulla"; sleep 2
+deep "polaris://dictate?q=aggiungi%20tappa%20piazza%20vittorio%20veneto%20torino"; sleep 14
+shot 10c_nav_stop_added
+deep "polaris://sheet?name=ADD_STOP"; sleep 4
+shot 10d_nav_stops_sheet
+adb shell input keyevent 4; sleep 2
+for k in $(seq 1 45); do adb logcat -d | grep -q "POLAPP.*sim after" && break; sleep 10; done
+shot 10e_after_arrival
 
 adb logcat -d > $OUT/logcat.txt
 grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
