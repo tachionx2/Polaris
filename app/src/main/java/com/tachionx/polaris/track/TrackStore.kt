@@ -178,12 +178,15 @@ class TrackStore(private val ctx: Context) {
         append("</gpx>\n")
     }
 
-    fun toKml(t: Track): String = buildString {
+    fun toKml(t: Track, kmz: Boolean = false): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document>\n")
         append("<name>${esc(t.name)}</name>\n")
         append("<Style id=\"l\"><LineStyle><color>ff2a7fff</color><width>5</width></LineStyle></Style>\n")
         for (w in t.waypoints) {
-            append("<Placemark><name>${esc(w.name)}</name><description>${esc(w.desc)}</description>")
+            val photos = if (kmz) w.photos.filter { File(photoDir, it).exists() } else emptyList()
+            val desc = if (photos.isEmpty()) esc(w.desc) else
+                "<![CDATA[" + esc(w.desc).replace("\n", "<br/>") + photos.joinToString("") { "<br/><img src=\"files/$it\" width=\"480\"/>" }.replace("]]>", "") + "]]>"
+            append("<Placemark><name>${esc(w.name)}</name><description>$desc</description>")
             append("<Point><coordinates>${w.lon},${w.lat}</coordinates></Point></Placemark>\n")
         }
         val line = if (t.points.isNotEmpty()) t.points.map { Triple(it.lon, it.lat, it.ele ?: 0.0) }
@@ -194,6 +197,22 @@ class TrackStore(private val ctx: Context) {
             append("\n</coordinates></LineString></Placemark>\n")
         }
         append("</Document></kml>\n")
+    }
+
+    /** KMZ: doc.kml + cartella files/ con le foto dei punti, richiamate nelle loro descrizioni (Google Earth, My Maps…). */
+    fun writeKmz(t: Track, out: File) {
+        ZipOutputStream(out.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("doc.kml"))
+            z.write(toKml(t, kmz = true).toByteArray())
+            z.closeEntry()
+            for (p in t.waypoints.flatMap { it.photos }.distinct()) {
+                val f = File(photoDir, p)
+                if (!f.exists()) continue
+                z.putNextEntry(ZipEntry("files/$p"))
+                f.inputStream().use { it.copyTo(z) }
+                z.closeEntry()
+            }
+        }
     }
 
     /** Formato proprietario .polaris: zip con track.json e le foto dei punti. */
@@ -217,6 +236,7 @@ class TrackStore(private val ctx: Context) {
         val safe = t.name.replace(Regex("[^A-Za-z0-9àèéìòù _-]"), "").trim().ifBlank { "traccia" }.take(60)
         return when (format) {
             "kml" -> File(share, "$safe.kml").apply { writeText(toKml(t)) }
+            "kmz" -> File(share, "$safe.kmz").apply { writeKmz(t, this) }
             "polaris" -> File(share, "$safe.polaris").apply { writePolaris(t, this) }
             else -> File(share, "$safe.gpx").apply { writeText(toGpx(t)) }
         }
@@ -228,7 +248,8 @@ class TrackStore(private val ctx: Context) {
         val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
         val name = (displayName ?: uri.lastPathSegment ?: "Traccia importata").substringAfterLast('/').substringBeforeLast('.')
         val t = when {
-            bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte() -> readPolaris(bytes.inputStream())
+            bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte() ->
+                if (zipHas(bytes, "track.json")) readPolaris(bytes.inputStream()) else readKmz(bytes, name)
             else -> {
                 val text = String(bytes, Charsets.UTF_8)
                 when {
@@ -242,6 +263,51 @@ class TrackStore(private val ctx: Context) {
         val fixed = t.copy(id = "t${System.currentTimeMillis()}", kind = if (t.kind == TrackKind.RECORDED) TrackKind.RECORDED else t.kind)
         save(fixed)
         fixed
+    }
+
+    private fun zipHas(bytes: ByteArray, entry: String): Boolean = runCatching {
+        ZipInputStream(bytes.inputStream()).use { z ->
+            var e = z.nextEntry
+            while (e != null) { if (e.name == entry) return true; e = z.nextEntry }
+        }
+        false
+    }.getOrDefault(false)
+
+    /**
+     * KMZ (KML compresso, Google Earth/My Maps, Wikiloc…): legge il KML e le foto allegate.
+     * Le immagini richiamate nella descrizione di un punto diventano le sue foto (max 2, ridotte).
+     */
+    private suspend fun readKmz(bytes: ByteArray, fallbackName: String): Track? {
+        val tmp = File(ctx.cacheDir, "kmz_${System.nanoTime()}").apply { mkdirs() }
+        try {
+            var kml: String? = null
+            val images = HashMap<String, File>()
+            ZipInputStream(bytes.inputStream()).use { z ->
+                var e = z.nextEntry
+                while (e != null) {
+                    val n = e.name
+                    if (!e.isDirectory) when {
+                        n.endsWith(".kml", true) && (kml == null || n.equals("doc.kml", true)) -> kml = String(z.readBytes(), Charsets.UTF_8)
+                        Regex("\\.(jpe?g|png|webp|gif)$", RegexOption.IGNORE_CASE).containsMatchIn(n) && images.size < 400 -> {
+                            val f = File(tmp, "i${images.size}_" + n.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_"))
+                            f.outputStream().use { z.copyTo(it) }
+                            images[n.trimStart('/')] = f
+                        }
+                    }
+                    e = z.nextEntry
+                }
+            }
+            val text = kml ?: return null
+            val stored = HashMap<String, String>()
+            val t = parseKml(text, fallbackName) { src ->
+                val key = src.removePrefix("./").trimStart('/')
+                val f = images[key] ?: images.entries.firstOrNull { it.key.substringAfterLast('/') == key.substringAfterLast('/') }?.value
+                f?.let { file -> stored[file.path] ?: importPhoto(Uri.fromFile(file))?.also { stored[file.path] = it } }
+            }
+            return t
+        } finally {
+            tmp.deleteRecursively()
+        }
     }
 
     private fun readPolaris(input: InputStream): Track? {
@@ -344,7 +410,12 @@ class TrackStore(private val ctx: Context) {
         )
     }
 
-    fun parseKml(text: String, fallbackName: String): Track {
+    private fun kmlText(raw: String): String = raw.replace(Regex("<!\\[CDATA\\[|]]>"), "")
+        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^>]+>"), "")
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ").replace("&amp;", "&")
+        .lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+
+    suspend fun parseKml(text: String, fallbackName: String, photoFor: suspend (String) -> String? = { null }): Track {
         val pts = ArrayList<TrackPoint>()
         val wps = ArrayList<Waypoint>()
         val docName = Regex("<name>\\s*(?:<!\\[CDATA\\[)?(.*?)(?:]]>)?\\s*</name>", RegexOption.DOT_MATCHES_ALL).find(text)?.groupValues?.get(1)
@@ -361,7 +432,14 @@ class TrackStore(private val ctx: Context) {
                     val lat = c.getOrNull(1)?.toDoubleOrNull()
                     if (lat != null && lon != null) TrackPoint(lat, lon, c.getOrNull(2)?.toDoubleOrNull()) else null
                 }
-                if (isLine) pts.addAll(tuples) else tuples.firstOrNull()?.let { wps.add(Waypoint(it.lat, it.lon, pmName)) }
+                if (isLine) pts.addAll(tuples) else tuples.firstOrNull()?.let {
+                    val rawDesc = Regex("<description>(.*?)</description>", RegexOption.DOT_MATCHES_ALL).find(body)?.groupValues?.get(1) ?: ""
+                    val unesc = rawDesc.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
+                    val srcs = Regex("<img[^>]*src\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE).findAll(unesc).map { m -> m.groupValues[1] }
+                        .filter { s -> !s.startsWith("http", true) }.distinct().take(2).toList()
+                    val photos = srcs.mapNotNull { s -> photoFor(s) }
+                    wps.add(Waypoint(it.lat, it.lon, kmlText(pmName).ifBlank { "Punto" }, kmlText(unesc).take(2000), photos.getOrNull(0), "📍", photos.getOrNull(1)))
+                }
             }
             if (body.contains("<gx:coord>")) {
                 Regex("<gx:coord>(.*?)</gx:coord>").findAll(body).forEach { m ->

@@ -390,13 +390,14 @@ fun TrackSheet(vm: MainVm) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryBtn("GPX", Modifier.weight(1f)) { Actions.shareFile(ctx, Core.store.exportFile(track, "gpx"), "application/gpx+xml") }
             SecondaryBtn("KML", Modifier.weight(1f)) { Actions.shareFile(ctx, Core.store.exportFile(track, "kml"), "application/vnd.google-earth.kml+xml") }
+            SecondaryBtn("KMZ", Modifier.weight(1f)) { Actions.shareFile(ctx, Core.store.exportFile(track, "kmz"), "application/vnd.google-earth.kmz") }
             SecondaryBtn(".polaris", Modifier.weight(1f)) { Actions.shareFile(ctx, Core.store.exportFile(track, "polaris"), "application/zip") }
         }
         if (track.points.size > 1) SecondaryBtn(tr("🗺️ Mappa offline lungo la traccia", "🗺️ Offline map along the track"), Modifier.fillMaxWidth().padding(top = 8.dp)) {
             vm.showTrack(track); vm.open(Sheet.OFFLINE)
         }
-        Text(tr("GPX: per Komoot, Wikiloc, Garmin, Strava. KML: Google Earth / My Maps. .polaris: tutto incluse le foto.",
-            "GPX: Komoot, Wikiloc, Garmin, Strava. KML: Google Earth / My Maps. .polaris: everything incl. photos."),
+        Text(tr("GPX: per Komoot, Wikiloc, Garmin, Strava. KML: Google Earth / My Maps. KMZ: come KML, con le foto dei punti. .polaris: tutto, per un altro Polaris.",
+            "GPX: Komoot, Wikiloc, Garmin, Strava. KML: Google Earth / My Maps. KMZ: like KML, with point photos. .polaris: everything, for another Polaris."),
             color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryBtn(tr("Rinomina", "Rename"), Modifier.weight(1f)) { rename = true }
