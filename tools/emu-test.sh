@@ -66,15 +66,13 @@ shot 05h_minimized
 tapText "Apri"; sleep 4
 shot 05i_reopened
 # server di riserva (OSRM) forzato: stesso percorso, svolte generate dall'app
-deep "polaris://osrm?on=1"; sleep 2
-tapText "No pedaggi"; sleep 14
+deep "polaris://osrm?on=1"; sleep 16
 tapText "Svolte"; sleep 4
 shot 05j_osrm_turns
 tapText "Avanti"; sleep 3
 shot 05k_osrm_turn2
 adb shell input keyevent 4; sleep 2
-deep "polaris://osrm?on=0"; sleep 1
-tapText "No pedaggi"; sleep 12
+deep "polaris://osrm?on=0"; sleep 14
 deep "polaris://sheet?name=OFFLINE"; sleep 5
 shot 05b_offline_route
 tapText "± 2 km"; sleep 2
