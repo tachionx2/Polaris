@@ -197,7 +197,30 @@ class MainVm(app: Application) : AndroidViewModel(app) {
      * Indirizzo dettato. [auto] = dal microfono della mappa o della navigazione: sceglie da solo il risultato migliore,
      * avvia il percorso o aggiunge la tappa e lo conferma a voce. Altrimenti riempie la ricerca con i risultati.
      */
+    // ------------------------- AUTOVELOX SEGNALATI DA ME -------------------------
+
+    val cameraToRemove = MutableStateFlow<com.tachionx.polaris.net.SpeedCamera?>(null)
+
+    /** Segnala un autovelox dove sei ora: ricorda anche il senso di marcia e il limite della strada. */
+    fun reportCameraHere() {
+        val f = Core.location.fix.value ?: run { Core.toast(tr("In attesa del segnale GPS…", "Waiting for GPS signal…")); return }
+        reportCamera(f.ll, f.bearing?.toDouble()?.takeIf { f.kmh > 8 }, Core.road.value?.limit)
+    }
+
+    fun reportCamera(ll: LL, direction: Double? = null, limit: Int? = null) {
+        val c = com.tachionx.polaris.data.MyCameras.add(ll, direction, limit)
+        if (c == null) { Core.toast(tr("Qui c'è già un tuo autovelox", "You already reported a camera here")); return }
+        Core.markCameraSpoken(c)
+        Core.voice.vibrate()
+        Core.voice.say(tr("Autovelox segnalato", "Camera reported"))
+        Core.toast(tr("📷 Autovelox salvato: ti avviserò ogni volta che ripassi di qui", "📷 Camera saved: I'll warn you whenever you pass here again"))
+    }
+
     fun voiceSearch(alts: List<String>, default: SearchFor, auto: Boolean) {
+        // "segnala autovelox", "autovelox", "report speed camera"…
+        if (alts.any { Regex("^(segnala|aggiungi|metti|report|add|mark)?\\s*(un|uno|a|an)?\\s*(autovelox|speed ?camera|radar|tutor|velox)\\b.{0,12}$", RegexOption.IGNORE_CASE).matches(it.trim()) }) {
+            reportCameraHere(); return
+        }
         val nav = Core.nav.state.value
         val first = parseVoice(alts.first(), default)
         val target = first.first

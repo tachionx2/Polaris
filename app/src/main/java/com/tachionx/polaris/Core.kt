@@ -73,7 +73,9 @@ object Core {
     private var lastCamAt: LL? = null
     private var lastWeatherAt: LL? = null
     private var lastWeatherTime = 0L
-    private val spokenCameras = HashSet<Long>()
+    /** Autovelox già annunciati (con la loro posizione): si "dimenticano" quando ci si allontana, così al ritorno avvisano di nuovo. */
+    private val spokenCameras = HashMap<Long, LL>()
+    fun markCameraSpoken(c: SpeedCamera) { spokenCameras[c.id] = c.ll }
     private var lastOverBeep = 0L
     private var crashDetector: CrashDetector? = null
     private var fatigueWarnedAt = 0.0
@@ -98,6 +100,7 @@ object Core {
         com.tachionx.polaris.nav.RouteStore.init(ctx)
         com.tachionx.polaris.fitness.Steps.init(ctx)
         com.tachionx.polaris.data.MyPlaces.init(ctx)
+        com.tachionx.polaris.data.MyCameras.init(ctx)
         appCtx = ctx.applicationContext
         if (settings.value.fitnessOn) com.tachionx.polaris.fitness.Steps.schedule(ctx, true)
         // contapassi in diretta solo mentre registro me stesso con il fitness attivo
@@ -212,30 +215,34 @@ object Core {
 
     private fun checkCameras(f: Fix) {
         val p = settings.value
-        if (!p.cameraAlerts || !camerasAllowed) { cameraAlert.value = null; return }
+        if (!p.cameraAlerts) { cameraAlert.value = null; return }
         val heading = f.bearing?.toDouble()
         var best: CameraAlert? = null
-        for (c in cameras.value) {
+        // preavviso: la distanza scelta, ma mai meno di 20 secondi di strada alla velocità attuale (in autostrada serve più spazio per rallentare)
+        val warn = maxOf(p.cameraAlertMeters.toDouble(), f.kmh / 3.6 * 20.0).coerceAtMost(2500.0)
+        // quelli di OpenStreetMap secondo le regole del Paese; quelli segnalati da te sempre
+        val mine = com.tachionx.polaris.data.MyCameras.all.value
+        for (c in (if (camerasAllowed) cameras.value else emptyList()) + mine) {
             val d = Geo.dist(f.ll, c.ll)
-            if (d > p.cameraAlertMeters) continue
+            if (d > warn) continue
             if (heading != null && f.kmh > 8) {
                 val toCam = Geo.bearing(f.ll, c.ll)
                 if (Math.abs(Geo.angleDiff(heading, toCam)) > 40 && d > 40) continue
                 val dir = c.direction
                 if (dir != null && Math.abs(Geo.angleDiff(heading, dir)) > 70) continue
             }
-            if (best == null || d < best.distanceM) best = CameraAlert(c, d, country in cameraZoneOnly && !p.camerasEverywhere)
+            if (best == null || d < best.distanceM) best = CameraAlert(c, d, c.id >= 0 && country in cameraZoneOnly && !p.camerasEverywhere)
         }
         cameraAlert.value = best
         best?.let { a ->
-            if (spokenCameras.add(a.camera.id)) {
+            if (spokenCameras.put(a.camera.id, a.camera.ll) == null) {
                 voice.vibrate()
                 val lim = a.camera.maxspeed?.let { tr(", limite $it", ", limit $it") } ?: ""
                 if (a.zoneOnly) voice.say(tr("Zona di controllo", "Danger zone"), urgent = true)
                 else voice.say(tr("${a.camera.kind} tra ${Geo.spokenDist(a.distanceM)}$lim", "${a.camera.kind} in ${a.distanceM.toInt()} meters$lim"), urgent = true)
             }
         }
-        if (spokenCameras.size > 500) spokenCameras.clear()
+        if (spokenCameras.isNotEmpty()) spokenCameras.entries.removeAll { Geo.dist(it.value, f.ll) > 3000 }
     }
 
     private fun checkFatigue() {

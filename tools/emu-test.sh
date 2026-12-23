@@ -240,7 +240,8 @@ deep "polaris://navigate?lat=45.0628\&lon=7.6787\&name=Porta%20Nuova"; sleep 18
 tapText "Avvia"; sleep 8
 shot 10_nav
 # viaggio simulato lungo il percorso a 45 km/h: voce, segna punto, tappe, arrivo, proposta di ritorno
-deep "polaris://simnav?kmh=45"; sleep 25
+deep "polaris://simnav?kmh=45"; sleep 6
+deep "polaris://camahead"; sleep 19
 shot 10a_nav_moving
 land; shot L4_nav; sleep 6; shot L5_nav_2; port
 deep "polaris://markhere"; sleep 3

@@ -145,6 +145,18 @@ fun SettingsSheet(vm: MainVm) {
             p.camerasEverywhere,
         ) { v -> up { it.copy(camerasEverywhere = v) } }
         if (p.cameraAlerts) SliderRow(tr("Distanza di preavviso", "Warning distance"), p.cameraAlertMeters.toFloat(), 200f..1500f, 12, { "${it.toInt()} m" }) { v -> up { it.copy(cameraAlertMeters = v.toInt()) } }
+        val myCams by com.tachionx.polaris.data.MyCameras.all.collectAsState()
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("I miei autovelox: ${myCams.size}", "My cameras: ${myCams.size}"), color = pal.text, fontSize = 15.sp)
+                Text(tr("Si aggiungono con 📍+ mentre guidi, a voce (\"segnala autovelox\") o dalla scheda di un punto sulla mappa. Per toglierne uno toccalo sulla mappa.",
+                    "Add with 📍+ while driving, by voice (\"report speed camera\") or from a map point's sheet. Tap one on the map to remove it."), color = pal.textDim, fontSize = 12.sp)
+            }
+            var sure by remember { mutableStateOf(false) }
+            if (myCams.isNotEmpty()) TextButton({ if (sure) { com.tachionx.polaris.data.MyCameras.clear(); sure = false } else sure = true }) {
+                Text(if (sure) tr("Confermi?", "Sure?") else tr("Rimuovi tutti", "Remove all"), color = pal.danger)
+            }
+        }
         Toggle(tr("Segnale acustico oltre il limite", "Beep above the limit"), value = p.speedLimitBeep) { v -> up { it.copy(speedLimitBeep = v) } }
         SliderRow(tr("Tolleranza", "Tolerance"), p.speedTolerance.toFloat(), 0f..15f, 14, { "+${it.toInt()} km/h" }) { v -> up { it.copy(speedTolerance = v.toInt()) } }
 

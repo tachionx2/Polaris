@@ -100,8 +100,9 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                         vm.pois.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { vm.showPlace(it) }
                     }
                     map.queryRenderedFeatures(pt, "cameras-s").isNotEmpty() -> {
-                        Core.cameras.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { cam ->
-                            Core.toast("📷 ${cam.kind}" + (cam.maxspeed?.let { " · ${tr("limite", "limit")} $it km/h" } ?: ""))
+                        (Core.cameras.value + com.tachionx.polaris.data.MyCameras.all.value).minByOrNull { Geo.dist(it.ll, ll) }?.let { cam ->
+                            // i tuoi si possono togliere con un tocco
+                            if (cam.id < 0) vm.cameraToRemove.value = cam else Core.toast("📷 ${cam.kind}" + (cam.maxspeed?.let { " · ${tr("limite", "limit")} $it km/h" } ?: ""))
                         }
                     }
                     vm.sheet.value != Sheet.NONE -> vm.close()

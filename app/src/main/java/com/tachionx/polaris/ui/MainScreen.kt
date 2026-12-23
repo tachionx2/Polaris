@@ -216,8 +216,9 @@ fun MainScreen(vm: MainVm) {
             vm.map?.setManeuver(nav.route, nav.next?.begin?.takeIf { nav.active })
         }
     }
-    LaunchedEffect(cameras, p.cameraAlerts, p.camerasEverywhere, ready, where?.countryCode) {
-        vm.map?.setCameras(if (p.cameraAlerts && Core.camerasAllowed) cameras else emptyList())
+    val myCams by com.tachionx.polaris.data.MyCameras.all.collectAsState()
+    LaunchedEffect(cameras, p.cameraAlerts, p.camerasEverywhere, ready, where?.countryCode, myCams) {
+        vm.map?.setCameras(if (p.cameraAlerts) (if (Core.camerasAllowed) cameras else emptyList()) + myCams else emptyList())
     }
     LaunchedEffect(recPts.size, selfRec, ready) { vm.map?.setRecorded(recPts) }
     LaunchedEffect(friendPts.size, friendRec, ready) { vm.map?.setFriendTrack(friendPts) }
@@ -558,7 +559,7 @@ fun MainScreen(vm: MainVm) {
             }
             // in viaggio: un tocco segna il punto esatto in cui sei (nome, nota, foto); poi SOS
             val markSos: @Composable () -> Unit = {
-                if (nav.active || trackFollow != null || selfRec != null) {
+                if (nav.active || trackFollow != null || selfRec != null || (fix?.kmh ?: 0f) > 12f) {
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.requiredSize(54.dp).satin(pal, CircleShape).clickable { vm.markHere() }, contentAlignment = Alignment.Center) {
                         Text("📍", fontSize = 20.sp)
@@ -713,6 +714,15 @@ fun MainScreen(vm: MainVm) {
         LaunchedEffect(gpsPrompt) { if (gpsPrompt > 0) gpsDismissed = false }
 
         // Possibile incidente: conto alla rovescia
+        val camDel by vm.cameraToRemove.collectAsState()
+        camDel?.let { cam ->
+            AlertDialog(onDismissRequest = { vm.cameraToRemove.value = null },
+                title = { Text("📷 " + tr("Autovelox segnalato da te", "Camera you reported"), fontWeight = FontWeight.Bold) },
+                text = { Text((cam.maxspeed?.let { tr("Limite $it km/h. ", "Limit $it km/h. ") } ?: "") +
+                    tr("Resta salvato e ti avvisa a ogni passaggio, finché non lo togli.", "It stays saved and warns you on every pass until you remove it.")) },
+                confirmButton = { TextButton({ com.tachionx.polaris.data.MyCameras.remove(cam.id); vm.cameraToRemove.value = null }) { Text(tr("Rimuovi", "Remove"), color = pal.danger) } },
+                dismissButton = { TextButton({ vm.cameraToRemove.value = null }) { Text(tr("Tieni", "Keep")) } })
+        }
         if (crash != null) CrashDialog(
             onCancel = { Core.crash.value = null },
             onSend = {

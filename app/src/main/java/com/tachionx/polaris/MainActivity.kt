@@ -226,6 +226,13 @@ class MainActivity : ComponentActivity() {
             // test: lettura simulata del contapassi (gli emulatori non hanno il sensore)
             "steps" -> u.getQueryParameter("v")?.toLongOrNull()?.let { com.tachionx.polaris.fitness.Steps.onCounter(it); com.tachionx.polaris.fitness.Steps.checkGoals(this) }
             "markhere" -> vm.markHere()
+            "camahead" -> Core.nav.state.value.let { s -> s.route?.let { r ->
+                // prova: autovelox dell'utente 700 m più avanti lungo il percorso
+                val d = r.cum.getOrElse(s.segIndex) { 0.0 } + 700
+                val i = r.cum.indexOfFirst { it >= d }.takeIf { it >= 0 } ?: r.points.lastIndex
+                vm.reportCamera(r.points[i])
+                android.util.Log.i("POLAPP", "camahead at $i mine=${com.tachionx.polaris.data.MyCameras.all.value.size}")
+            } }
             "nomaneuver" -> com.tachionx.polaris.map.testNoRotate = true
             "simnav" -> vm.simNav(u.getQueryParameter("kmh")?.toDoubleOrNull() ?: 50.0)
             "osrm" -> { com.tachionx.polaris.net.Router.testSkipPrimary = u.getQueryParameter("on") != "0"; if (vm.destinations.value.isNotEmpty()) vm.planRoute() }

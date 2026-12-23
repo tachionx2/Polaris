@@ -256,6 +256,9 @@ fun PlaceSheet(vm: MainVm) {
             color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.close(); vm.setOrigin(place) }.padding(6.dp),
         )
+        Text("📷 " + tr("Segnala un autovelox in questo punto", "Report a speed camera at this point"),
+            color = pal.textDim, fontSize = 13.sp,
+            modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.reportCamera(place.ll); vm.close() }.padding(6.dp))
         if (place.kind == "pin") Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryBtn("🎯 " + tr("Regola punto", "Adjust point"), Modifier.weight(1f)) { vm.startPick(PickTarget.PIN, place.ll) }
             SecondaryBtn("🅿️ " + tr("Parcheggio qui", "Park here"), Modifier.weight(1f)) { vm.saveParking(place.ll); vm.close() }

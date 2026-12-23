@@ -102,6 +102,7 @@ fun WaypointDialog(
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
     onRemovePhoto: (String) -> Unit = { Core.store.deletePhoto(it) },
+    onCamera: (() -> Unit)? = null,
     onSave: (Waypoint) -> Unit,
 ) {
     val pal = LocalPal.current
@@ -131,6 +132,13 @@ fun WaypointDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(hint, fontSize = 12.sp, color = pal.textDim)
+                // un tocco: non è un punto del percorso ma un autovelox da ricordare per sempre
+                if (onCamera != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(pal.danger.copy(alpha = 0.12f))
+                    .clickable { added.forEach { Core.store.deletePhoto(it) }; onCamera() }.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("📷", fontSize = 18.sp); Spacer(Modifier.width(10.dp))
+                    Text(tr("È un autovelox: segnalalo", "It's a speed camera: report it"), color = pal.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("📍", "⭐", "📸", "⛰️", "🌅", "💧", "⛺", "⚠️", "🍴", "☕", "⛽", "🅿️", "⛪", "🏁").forEach { e -> Pill(e, selected = emoji == e) { emoji = e } }
                 }
@@ -184,7 +192,8 @@ fun WaypointEditorHost(vm: MainVm) {
     }
     WaypointDialog(ed.initial, hint, onDismiss = { vm.cancelWaypoint() },
         onDelete = if (ed.index >= 0) ({ vm.deleteWaypoint(ed) }) else null,
-        onRemovePhoto = { vm.removePhoto(ed, it) }) { w -> vm.saveWaypoint(ed, w) }
+        onRemovePhoto = { vm.removePhoto(ed, it) },
+        onCamera = if (ed.mode == WpMode.HERE) ({ vm.wpEdit.value = null; vm.reportCameraHere() }) else null) { w -> vm.saveWaypoint(ed, w) }
 }
 
 /** Anteprima di una traccia o di un percorso creato a mano: checkpoint uno alla volta, con quote e dislivelli. */
