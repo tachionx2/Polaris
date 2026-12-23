@@ -99,7 +99,7 @@ private fun TurnsPanel(vm: MainVm, k: Int, modifier: Modifier) {
             SecondaryBtn("◀ " + tr("Indietro", "Back"), Modifier.weight(1f)) { if (k > 0) vm.showTurn(k - 1) }
             PrimaryBtn(tr("Avanti", "Next") + " ▶", Modifier.weight(1f), color = if (k < ms.lastIndex) null else pal.textDim) { if (k < ms.lastIndex) vm.showTurn(k + 1) }
         }
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 170.dp).padding(top = 8.dp), state = list) {
+        androidx.compose.foundation.lazy.LazyColumn((if ((androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)) Modifier.weight(1f, fill = false) else Modifier.heightIn(max = 170.dp)).padding(top = 8.dp), state = list) {
             items(ms.size) { i ->
                 val x = ms[i]
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
@@ -130,7 +130,7 @@ private fun PreviewPanelMain(vm: MainVm, modifier: Modifier = Modifier) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Panel(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 0.dp, bottomEnd = 0.dp)) {
-        Column(Modifier.heightIn(max = 470.dp).verticalScroll(rememberScrollState())) {
+        Column((if ((androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)) Modifier.weight(1f, fill = false) else Modifier.heightIn(max = 470.dp)).verticalScroll(rememberScrollState())) {
             // Tappe
             StopLine("●", origin?.name ?: tr("La mia posizione", "My location"), pal.good, onClick = {
                 vm.openSearch(SearchFor.ORIGIN)

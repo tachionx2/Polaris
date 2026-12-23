@@ -223,7 +223,7 @@ fun TrackPreviewPanel(vm: MainVm, modifier: Modifier = Modifier) {
             SecondaryBtn("◀ " + tr("Indietro", "Back"), Modifier.weight(1f)) { if (k > 0) vm.showCheckpoint(k - 1) }
             PrimaryBtn(tr("Avanti", "Next") + " ▶", Modifier.weight(1f), color = if (k < cps.lastIndex) null else pal.textDim) { if (k < cps.lastIndex) vm.showCheckpoint(k + 1) }
         }
-        LazyColumn(Modifier.heightIn(max = 150.dp).padding(top = 8.dp), state = list) {
+        LazyColumn((if ((androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)) Modifier.weight(1f, fill = false) else Modifier.heightIn(max = 150.dp)).padding(top = 8.dp), state = list) {
             items(cps.size) { i ->
                 val x = cps[i]
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))

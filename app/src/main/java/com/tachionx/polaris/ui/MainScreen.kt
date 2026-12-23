@@ -588,7 +588,7 @@ fun MainScreen(vm: MainVm) {
                 if (pick != null) {
                     Box(navBottom.then(scrollIfLand)) { PickPanel(vm) }
                 } else if (trackPrev != null && mode == Mode.MAP) {
-                    Box(navBottom.then(scrollIfLand)) { TrackPreviewPanel(vm) }
+                    Box(navBottom) { TrackPreviewPanel(vm) }
                 } else {
                 if ((mode == Mode.MAP || mode == Mode.NAV) && !land) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
@@ -630,7 +630,7 @@ fun MainScreen(vm: MainVm) {
                             compact = land,
                         )
                     }
-                    Mode.PREVIEW -> Box(navBottom.then(scrollIfLand)) { PreviewPanel(vm) }
+                    Mode.PREVIEW -> Box(navBottom) { PreviewPanel(vm) }
                     Mode.PLAN -> Box(navBottom.then(scrollIfLand)) { PlannerPanel(vm) }
                     else -> {}
                 }
