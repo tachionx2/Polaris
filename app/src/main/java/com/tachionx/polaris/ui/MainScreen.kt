@@ -467,13 +467,13 @@ fun MainScreen(vm: MainVm) {
                 // In navigazione i pulsanti stanno tutti tra il riquadro della svolta e la riga velocità/SOS (mai nascosti dietro);
                 // su schermi piccoli la colonna scorre.
                 val navCol = mode == Mode.NAV
-                val bs = if (navCol) 44.dp else 48.dp
+                val bs = if (navCol) 42.dp else 48.dp
                 val colBottom = with(LocalDensity.current) { vm.bottomPx.collectAsState().value.toDp() }
                 val sideButtons: @Composable () -> Unit = {
                     // Bussola: ago verso il Nord della mappa. Tocco = alterna "Nord in alto" / "Direzione di marcia".
                     val navOn = mode == Mode.NAV
                     val travelUp = if (navOn) !navNorthUp else headingUp
-                    Box(Modifier.size(if (navCol) 46.dp else 52.dp).satin(pal, CircleShape).combinedClickable(
+                    Box(Modifier.size(if (navCol) 44.dp else 52.dp).satin(pal, CircleShape).combinedClickable(
                         onClick = {
                             if (navOn) {
                                 // ciclo: direzione di marcia 3D → direzione di marcia 2D dall'alto → Nord in alto → …
@@ -535,7 +535,7 @@ fun MainScreen(vm: MainVm) {
                 } else Column(
                     if (navCol) Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 224.dp, bottom = colBottom).verticalScroll(rememberScrollState())
                     else Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (navCol) 8.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (navCol) 6.dp else 10.dp),
                 ) { sideButtons() }
             }
 
