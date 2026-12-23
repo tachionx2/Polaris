@@ -153,7 +153,7 @@ fun SettingsSheet(vm: MainVm) {
                     "Add with 📍+ while driving, by voice (\"report speed camera\") or from a map point's sheet. Tap one on the map to remove it."), color = pal.textDim, fontSize = 12.sp)
             }
             var sure by remember { mutableStateOf(false) }
-            if (myCams.isNotEmpty()) TextButton({ if (sure) { com.tachionx.polaris.data.MyCameras.clear(); sure = false } else sure = true }) {
+            if (myCams.isNotEmpty()) androidx.compose.material3.TextButton({ if (sure) { com.tachionx.polaris.data.MyCameras.clear(); sure = false } else sure = true }) {
                 Text(if (sure) tr("Confermi?", "Sure?") else tr("Rimuovi tutti", "Remove all"), color = pal.danger)
             }
         }
