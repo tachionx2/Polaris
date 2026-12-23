@@ -141,27 +141,28 @@ fun ManeuverArrow(m: Maneuver?, color: Color, modifier: Modifier = Modifier, siz
 }
 
 @Composable
-fun ManeuverBanner(nav: NavState, modifier: Modifier = Modifier) {
+fun ManeuverBanner(nav: NavState, modifier: Modifier = Modifier, compact: Boolean = false) {
     val pal = LocalPal.current
     val m = nav.next
-    Panel(modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    // compact = schermo in orizzontale: stesso contenuto, più basso, per lasciare la mappa libera
+    Panel(modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (compact) 10.dp else 16.dp, vertical = if (compact) 8.dp else 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(78.dp).clip(RoundedCornerShape(18.dp)).background(pal.accent), contentAlignment = Alignment.Center) {
-                ManeuverArrow(m, pal.onAccent, size = 62.dp)
+            Box(Modifier.size(if (compact) 54.dp else 78.dp).clip(RoundedCornerShape(if (compact) 14.dp else 18.dp)).background(pal.accent), contentAlignment = Alignment.Center) {
+                ManeuverArrow(m, pal.onAccent, size = if (compact) 44.dp else 62.dp)
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(if (compact) 10.dp else 14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     if (nav.rerouting) tr("Ricalcolo…", "Rerouting…") else Geo.formatDist(nav.distToNext),
-                    color = pal.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, style = Num,
+                    color = pal.text, fontSize = if (compact) 26.sp else 34.sp, fontWeight = FontWeight.Bold, style = Num,
                 )
                 val street = m?.streets?.ifBlank { null }
                 Text(
                     street ?: m?.instruction ?: tr("Segui il percorso", "Follow the route"),
-                    color = pal.text, fontSize = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = pal.text, fontSize = if (compact) 15.sp else 18.sp, fontWeight = FontWeight.Medium, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
                 )
                 val instr = m?.instruction.orEmpty()
-                if (street != null && instr.isNotBlank()) {
+                if (street != null && instr.isNotBlank() && !compact) {
                     Text(instr, color = pal.textDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -169,7 +170,7 @@ fun ManeuverBanner(nav: NavState, modifier: Modifier = Modifier) {
         val after = nav.after
         if (after != null && m != null && m.lengthM < 400 && !isArrival(m.type)) {
             Row(
-                Modifier.padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(pal.surfaceLo).padding(horizontal = 10.dp, vertical = 6.dp),
+                Modifier.padding(top = if (compact) 6.dp else 10.dp).clip(RoundedCornerShape(12.dp)).background(pal.surfaceLo).padding(horizontal = 10.dp, vertical = if (compact) 3.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(tr("Poi", "Then"), color = pal.textDim, fontSize = 13.sp)
@@ -243,13 +244,16 @@ fun NavBottomBar(
     onEnd: () -> Unit,
     onDash: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val pal = LocalPal.current
     val multi = nav.stops.size - nav.legIndex > 1
-    Panel(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 0.dp, bottomEnd = 0.dp)) {
+    val bsz = if (compact) 40.dp else 46.dp
+    Panel(modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 0.dp, bottomEnd = 0.dp),
+        padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = if (compact) 8.dp else 14.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onDash), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(Geo.formatClock(nav.etaMillis), color = pal.text, fontSize = 26.sp, fontWeight = FontWeight.Bold, style = Num)
+                Text(Geo.formatClock(nav.etaMillis), color = pal.text, fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.Bold, style = Num)
                 Text(tr("arrivo", "arrival"), color = pal.textDim, fontSize = 11.sp)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -263,12 +267,12 @@ fun NavBottomBar(
                 Text(if (multi) tr("tappa: ", "stop: ") + Geo.formatDist(nav.legRemainingM) else tr("distanza", "distance"), color = pal.textDim, fontSize = 11.sp)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            RoundBtn(Icons.Filled.Add, tr("Aggiungi tappa", "Add stop"), size = 46.dp, onClick = onAddStop)
-            if (multi) RoundBtn(Icons.Filled.SkipNext, tr("Salta tappa", "Skip stop"), size = 46.dp, onClick = onSkip)
-            RoundBtn(Icons.Filled.ZoomOutMap, tr("Panoramica", "Overview"), size = 46.dp, onClick = onOverview)
-            RoundBtn(null, "HUD", size = 46.dp, label = "HUD", onClick = onHud)
-            RoundBtn(Icons.Filled.Close, tr("Termina", "End"), size = 46.dp, bg = pal.danger, tint = Color.White, onClick = onEnd)
+        Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            RoundBtn(Icons.Filled.Add, tr("Aggiungi tappa", "Add stop"), size = bsz, onClick = onAddStop)
+            if (multi) RoundBtn(Icons.Filled.SkipNext, tr("Salta tappa", "Skip stop"), size = bsz, onClick = onSkip)
+            RoundBtn(Icons.Filled.ZoomOutMap, tr("Panoramica", "Overview"), size = bsz, onClick = onOverview)
+            RoundBtn(null, "HUD", size = bsz, label = "HUD", onClick = onHud)
+            RoundBtn(Icons.Filled.Close, tr("Termina", "End"), size = bsz, bg = pal.danger, tint = Color.White, onClick = onEnd)
         }
     }
 }

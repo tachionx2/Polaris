@@ -299,6 +299,9 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
 
     /** Altezza (px) dei pannelli in basso: il mirino sta al centro dell'area di mappa visibile sopra di essi. */
     var focusBottomPx: Int = 0
+    /** Schermo in orizzontale: larghezza (px) coperta a sinistra dai riquadri; la mappa utile è il resto. */
+    var focusLeftPx: Int = 0
+    private fun leftPad(): Int = focusLeftPx.coerceIn(0, (view.width * 0.6).toInt().coerceAtLeast(0))
 
     /** Punto geografico sotto il mirino (centro dell'area di mappa visibile). */
     fun screenCenter(): LL {
@@ -306,7 +309,7 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         val h = view.height
         if (w <= 0 || h <= 0) return center()
         val y = ((h - focusBottomPx).coerceAtLeast(h / 3)) / 2f
-        val ll = map.projection.fromScreenLocation(android.graphics.PointF(w / 2f, y))
+        val ll = map.projection.fromScreenLocation(android.graphics.PointF(leftPad() + (w - leftPad()) / 2f, y))
         return LL(ll.latitude, ll.longitude)
     }
 
@@ -349,7 +352,7 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
             .zoom(zoom ?: cur.zoom)
             .bearing(if (testNoRotate) 0.0 else bearing ?: cur.bearing)
             .tilt(if (testNoRotate) 0.0 else tilt ?: cur.tilt)
-            .padding(0.0, topPad, 0.0, bottomPad)
+            .padding(leftPad().toDouble(), topPad, 0.0, bottomPad)
             .build()
         if (durationMs <= 0) map.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
         else map.easeCamera(CameraUpdateFactory.newCameraPosition(pos), durationMs)
@@ -359,7 +362,8 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
     /** Centra un punto nella parte alta libera dello schermo (sotto c'è un pannello), con orientamento dato. */
     fun moveToUpper(ll: LL, zoom: Double, bearing: Double, durationMs: Int = 600) {
         val h = view.height
-        moveTo(ll, zoom, bearing, 0.0, durationMs, bottomPad = if (h > 0) h * 0.45 else 0.0)
+        // in orizzontale il pannello sta a sinistra (già compensato): niente margine in basso
+        moveTo(ll, zoom, bearing, 0.0, durationMs, bottomPad = if (h > 0 && focusLeftPx == 0) h * 0.45 else 0.0)
     }
 
     fun moveToFocus(ll: LL, zoom: Double? = null, durationMs: Int = 400) {
@@ -374,7 +378,13 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         val b = LatLngBounds.Builder()
         pts.forEach { b.include(LatLng(it.lat, it.lon)) }
         val bounds = runCatching { b.build() }.getOrNull() ?: return
-        map.easeCamera(CameraUpdateFactory.newLatLngBounds(bounds, padPx, padPx + 80, padPx, padPx + bottomPx), 800)
+        // margini sempre compatibili con lo schermo (in orizzontale i riquadri stanno a sinistra, non sotto)
+        val w = view.width; val h = view.height
+        val land = focusLeftPx > 0
+        var side = padPx; var top = padPx + 80; var bottom = if (land) padPx else padPx + bottomPx
+        if (h > 0 && top + bottom > h * 0.75) { val k = h * 0.75 / (top + bottom); top = (top * k).toInt(); bottom = (bottom * k).toInt() }
+        if (w > 0 && leftPad() + 2 * side > w * 0.85) side = ((w * 0.85 - leftPad()) / 2).toInt().coerceAtLeast(0)
+        map.easeCamera(CameraUpdateFactory.newLatLngBounds(bounds, side + leftPad(), top, side, bottom), 800)
     }
 
     fun center(): LL = map.cameraPosition.target?.let { LL(it.latitude, it.longitude) } ?: LL(0.0, 0.0)

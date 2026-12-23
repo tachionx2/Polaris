@@ -37,6 +37,9 @@ fix 45.0703 7.6869
 adb shell am start -n $PKG/.MainActivity
 sleep 25; fix 45.0705 7.6870; sleep 8
 shot 01_map
+land() { adb shell settings put system accelerometer_rotation 0 < /dev/null; adb shell settings put system user_rotation 1 < /dev/null; sleep 5; }
+port() { adb shell settings put system user_rotation 0 < /dev/null; sleep 5; }
+land; shot L1_map; port
 deep "polaris://nomaneuver"; sleep 1
 
 # 1) Posizione in tempo reale: avvio e lettura del link
@@ -66,6 +69,10 @@ adb shell input keyevent 4; sleep 3
 shot 05h_minimized
 tapText "Apri"; sleep 4
 shot 05i_reopened
+land; shot L2_preview
+tapText "Svolte"; sleep 4; shot L3_turns
+adb shell input keyevent 4; sleep 2
+port; shot 05l_preview_portrait_again
 # server di riserva (OSRM) forzato: stesso percorso, svolte generate dall'app
 deep "polaris://osrm?on=1"; sleep 16
 tapText "Svolte"; sleep 4
@@ -235,11 +242,13 @@ shot 10_nav
 # viaggio simulato lungo il percorso a 45 km/h: voce, segna punto, tappe, arrivo, proposta di ritorno
 deep "polaris://simnav?kmh=45"; sleep 25
 shot 10a_nav_moving
+land; shot L4_nav; sleep 6; shot L5_nav_2; port
 deep "polaris://markhere"; sleep 3
 shot 10b_nav_mark
 tapText "Annulla"; sleep 2
 deep "polaris://dictate?q=aggiungi%20tappa%20piazza%20vittorio%20veneto%20torino"; sleep 14
 shot 10c_nav_stop_added
+land; shot L6_nav_stop; port
 deep "polaris://sheet?name=ADD_STOP"; sleep 4
 shot 10d_nav_stops_sheet
 adb shell input keyevent 4; sleep 2

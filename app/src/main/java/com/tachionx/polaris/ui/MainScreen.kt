@@ -23,6 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.FlowColumn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -85,7 +94,8 @@ import com.tachionx.polaris.util.Sun
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(vm: MainVm) {
     val p by vm.settings.state.collectAsState()
@@ -133,6 +143,13 @@ fun MainScreen(vm: MainVm) {
     val ctx = LocalContext.current
     val density = LocalDensity.current.density
     val screenH = LocalConfiguration.current.screenHeightDp * density
+    // Schermo in orizzontale: tutti i riquadri in una colonna stretta a sinistra, la mappa resta libera
+    val land = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val sideW = minOf(360f, LocalConfiguration.current.screenWidthDp * 0.46f).dp
+    var landLeftPx by remember { mutableIntStateOf(0) }
+    var landBottomPx by remember { mutableIntStateOf(0) }
+    val safeStart = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+    val safeEnd = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
     val mapReady = remember { mutableStateOf(false) }
 
     // Tema: automatico secondo alba/tramonto, ricontrollato ogni minuto
@@ -145,6 +162,7 @@ fun MainScreen(vm: MainVm) {
 
     // Stile della mappa
     val ready by mapReady
+    LaunchedEffect(land, landLeftPx, ready) { vm.map?.focusLeftPx = if (land) landLeftPx else 0 }
     LaunchedEffect(ready, p.layer, dark, p.seamarks) {
         if (!ready) return@LaunchedEffect
         val json = MapStyles.styleJson(p.layer, dark, p.seamarks)
@@ -256,10 +274,15 @@ fun MainScreen(vm: MainVm) {
             MapHost(vm, mapReady, Modifier.fillMaxSize())
 
             // ---------------- ALTO ----------------
-            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            val topMaxDp = with(LocalDensity.current) { (vm.rootPx.collectAsState().value - landBottomPx).coerceAtLeast(0).toDp() }.coerceAtLeast(90.dp)
+            Column(
+                if (land) Modifier.then(safeStart).width(sideW).onGloballyPositioned { landLeftPx = (it.positionInRoot().x + it.size.width).toInt() }
+                    .heightIn(max = topMaxDp).statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp).verticalScroll(rememberScrollState())
+                else Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
                 when (mode) {
                     Mode.NAV -> {
-                        ManeuverBanner(nav)
+                        ManeuverBanner(nav, compact = land)
                         nav.message?.takeIf { !nav.rerouting }?.let { msg ->
                             Text(msg, color = pal.text, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(10.dp))
                                 .background(pal.surface).clickable { Core.nav.clearMessage() }.padding(horizontal = 10.dp, vertical = 5.dp))
@@ -445,11 +468,7 @@ fun MainScreen(vm: MainVm) {
                 val navCol = mode == Mode.NAV
                 val bs = if (navCol) 44.dp else 48.dp
                 val colBottom = with(LocalDensity.current) { vm.bottomPx.collectAsState().value.toDp() }
-                Column(
-                    if (navCol) Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 224.dp, bottom = colBottom).verticalScroll(rememberScrollState())
-                    else Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (navCol) 8.dp else 10.dp),
-                ) {
+                val sideButtons: @Composable () -> Unit = {
                     // Bussola: ago verso il Nord della mappa. Tocco = alterna "Nord in alto" / "Direzione di marcia".
                     val navOn = mode == Mode.NAV
                     val travelUp = if (navOn) !navNorthUp else headingUp
@@ -505,6 +524,18 @@ fun MainScreen(vm: MainVm) {
                         }
                     }
                 }
+                if (land) {
+                    // in orizzontale: in alto a destra, su più colonne se non stanno in altezza, sopra la riga SOS
+                    val maxH = with(LocalDensity.current) { vm.rootPx.collectAsState().value.toDp() } - 84.dp
+                    FlowColumn(
+                        Modifier.align(Alignment.TopEnd).then(safeEnd).statusBarsPadding().padding(end = 10.dp, top = 6.dp).heightIn(max = maxH.coerceAtLeast(120.dp)),
+                        verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { sideButtons() }
+                } else Column(
+                    if (navCol) Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 224.dp, bottom = colBottom).verticalScroll(rememberScrollState())
+                    else Modifier.align(Alignment.CenterEnd).padding(end = 12.dp, top = 40.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (navCol) 8.dp else 10.dp),
+                ) { sideButtons() }
             }
 
             // ---------------- BASSO ----------------
@@ -515,49 +546,64 @@ fun MainScreen(vm: MainVm) {
             val focusY = ((rootPx - bottomPx).coerceAtLeast(rootPx / 3)) / 2
             if (pick != null || mode == Mode.PLAN) {
                 val half = with(LocalDensity.current) { (if (pick != null) 64.dp else 22.dp).roundToPx() }
-                Box(Modifier.align(Alignment.TopCenter).offset { androidx.compose.ui.unit.IntOffset(0, focusY - half) }) {
+                Box(Modifier.align(Alignment.TopCenter).offset { androidx.compose.ui.unit.IntOffset(if (land) landLeftPx / 2 else 0, focusY - half) }) {
                     if (pick != null) PickCrosshair() else PlanCrosshair()
                 }
             }
 
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .onGloballyPositioned { vm.bottomPx.value = it.size.height }) {
+            // in orizzontale la barra di sistema può stare di lato: qui conta solo il margine in basso
+            val navBottom = if (land) Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)) else Modifier.navigationBarsPadding()
+            val speedPart: @Composable () -> Unit = {
+                SpeedWidget(fix?.kmh ?: 0f, road?.limit, road?.inferred == true, over, p.knots || p.vehicle == Vehicle.BOAT) { vm.open(Sheet.DASH) }
+            }
+            // in viaggio: un tocco segna il punto esatto in cui sei (nome, nota, foto); poi SOS
+            val markSos: @Composable () -> Unit = {
+                if (nav.active || trackFollow != null || selfRec != null) {
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.requiredSize(54.dp).satin(pal, CircleShape).clickable { vm.markHere() }, contentAlignment = Alignment.Center) {
+                        Text("📍", fontSize = 20.sp)
+                        Text("+", color = pal.accent, fontSize = 15.sp, fontWeight = FontWeight.Black,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 9.dp))
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier.requiredSize(54.dp).clip(CircleShape).background(pal.danger)
+                        .combinedClickable(
+                            onClick = { Core.toast(tr("Tieni premuto per l'SOS", "Long-press for SOS")) },
+                            onLongClick = { Core.voice.vibrate(); vm.open(Sheet.SOS) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) { Text("SOS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) }
+            }
+            val plainBottom = pick == null && !(trackPrev != null && mode == Mode.MAP)
+            val scrollIfLand = if (land) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            Column(
+                (if (land) Modifier.align(Alignment.BottomStart).then(safeStart).width(sideW).statusBarsPadding()
+                else Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+                    .onGloballyPositioned {
+                        // in orizzontale i riquadri stanno a sinistra: sotto la mappa non c'è niente da compensare
+                        if (land) { landBottomPx = it.size.height; vm.bottomPx.value = 0 } else { landBottomPx = 0; vm.bottomPx.value = it.size.height }
+                    }) {
                 if (pick != null) {
-                    Box(Modifier.navigationBarsPadding()) { PickPanel(vm) }
+                    Box(navBottom.then(scrollIfLand)) { PickPanel(vm) }
                 } else if (trackPrev != null && mode == Mode.MAP) {
-                    Box(Modifier.navigationBarsPadding()) { TrackPreviewPanel(vm) }
+                    Box(navBottom.then(scrollIfLand)) { TrackPreviewPanel(vm) }
                 } else {
-                if (mode == Mode.MAP || mode == Mode.NAV) {
+                if ((mode == Mode.MAP || mode == Mode.NAV) && !land) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
-                        SpeedWidget(fix?.kmh ?: 0f, road?.limit, road?.inferred == true, over, p.knots || p.vehicle == Vehicle.BOAT) { vm.open(Sheet.DASH) }
+                        speedPart()
                         // le registrazioni occupano lo spazio libero senza mai schiacciare il pulsante SOS
                         Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.BottomEnd) {
                             if (recording) RecordingChip { vm.openRecord() }
                         }
-                        // in viaggio: un tocco segna il punto esatto in cui sei (nome, nota, foto)
-                        if (nav.active || trackFollow != null || selfRec != null) {
-                            Spacer(Modifier.width(10.dp))
-                            Box(Modifier.requiredSize(54.dp).satin(pal, CircleShape).clickable { vm.markHere() }, contentAlignment = Alignment.Center) {
-                                Text("📍", fontSize = 20.sp)
-                                Text("+", color = pal.accent, fontSize = 15.sp, fontWeight = FontWeight.Black,
-                                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 9.dp))
-                            }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Box(
-                            Modifier.requiredSize(54.dp).clip(CircleShape).background(pal.danger)
-                                .combinedClickable(
-                                    onClick = { Core.toast(tr("Tieni premuto per l'SOS", "Long-press for SOS")) },
-                                    onLongClick = { Core.voice.vibrate(); vm.open(Sheet.SOS) },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) { Text("SOS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) }
+                        markSos()
                     }
                 }
                 when (mode) {
                     Mode.MAP -> Row(
-                        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).padding(bottom = 10.dp)
-                            .satin(pal, RoundedCornerShape(24.dp)).padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().then(navBottom).padding(horizontal = if (land) 10.dp else 12.dp).padding(bottom = if (land) 6.dp else 10.dp)
+                            .satin(pal, RoundedCornerShape(24.dp)).padding(vertical = if (land) 2.dp else 6.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         BarItem(Icons.Filled.Route, tr("Tracce", "Tracks")) { vm.open(Sheet.TRACKS) }
@@ -567,7 +613,7 @@ fun MainScreen(vm: MainVm) {
                         BarItem(null, "Head-up", label = "HUD") { vm.mode.value = Mode.HUD }
                         BarItem(Icons.Filled.Settings, tr("Opzioni", "Settings")) { vm.open(Sheet.SETTINGS) }
                     }
-                    Mode.NAV -> Box(Modifier.navigationBarsPadding()) {
+                    Mode.NAV -> Box(navBottom) {
                         NavBottomBar(
                             nav,
                             onAddStop = { vm.onQuery(""); vm.open(Sheet.ADD_STOP) },
@@ -581,12 +627,22 @@ fun MainScreen(vm: MainVm) {
                             onHud = { vm.mode.value = Mode.HUD },
                             onEnd = { vm.endNav() },
                             onDash = { vm.open(Sheet.DASH) },
+                            compact = land,
                         )
                     }
-                    Mode.PREVIEW -> Box(Modifier.navigationBarsPadding()) { PreviewPanel(vm) }
-                    Mode.PLAN -> Box(Modifier.navigationBarsPadding()) { PlannerPanel(vm) }
+                    Mode.PREVIEW -> Box(navBottom.then(scrollIfLand)) { PreviewPanel(vm) }
+                    Mode.PLAN -> Box(navBottom.then(scrollIfLand)) { PlannerPanel(vm) }
                     else -> {}
                 }
+                }
+            }
+            // In orizzontale: tachimetro appena a destra dei riquadri, registrazione/segna punto/SOS in basso a destra
+            if (land && plainBottom && (mode == Mode.MAP || mode == Mode.NAV)) {
+                val leftDp = with(LocalDensity.current) { landLeftPx.toDp() }
+                Box(Modifier.align(Alignment.BottomStart).then(navBottom).padding(start = leftDp + 8.dp, bottom = 8.dp)) { speedPart() }
+                Row(Modifier.align(Alignment.BottomEnd).then(safeEnd).then(navBottom).padding(end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    if (recording) RecordingChip { vm.openRecord() }
+                    markSos()
                 }
             }
 
