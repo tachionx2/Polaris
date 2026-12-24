@@ -226,6 +226,9 @@ class MainActivity : ComponentActivity() {
             // test: lettura simulata del contapassi (gli emulatori non hanno il sensore)
             "steps" -> u.getQueryParameter("v")?.toLongOrNull()?.let { com.tachionx.polaris.fitness.Steps.onCounter(it); com.tachionx.polaris.fitness.Steps.checkGoals(this) }
             "markhere" -> vm.markHere()
+            "plansel" -> vm.planSelect(u.getQueryParameter("i")?.toIntOrNull())
+            "plansnap" -> vm.planSnap.value = true
+            "planwp" -> vm.planVertexWaypoint()
             "camahead" -> Core.nav.state.value.let { s -> s.route?.let { r ->
                 // prova: autovelox dell'utente 700 m più avanti lungo il percorso
                 val d = r.cum.getOrElse(s.segIndex) { 0.0 } + 700

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapVert
@@ -311,13 +312,16 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when (selIdx) { 0 -> tr("Partenza", "Start"); anchors.lastIndex -> tr("Arrivo", "End"); else -> tr("Vertice", "Vertex") + " ${selIdx + 1}" } +
-                        tr(": trascina la mappa sotto il mirino e premi \"Sposta qui\"", ": drag the map under the crosshair and press \"Move here\""),
+                        tr(": trascina la mappa sotto il mirino e premi \"Sposta qui\". 🚩 lo rende un checkpoint con nota e foto.", ": drag the map under the crosshair and press \"Move here\". 🚩 makes it a checkpoint with note and photos."),
                     color = pal.text, fontSize = 12.sp, modifier = Modifier.weight(1f),
                 )
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 PrimaryBtn(tr("Sposta qui", "Move here"), Modifier.weight(1f)) { vm.planMoveSelectedToCenter() }
                 RoundBtn(Icons.Filled.AddLocationAlt, tr("Inserisci un punto dopo", "Insert point after"), size = 46.dp) { vm.planInsertAfterSelected() }
+                // il vertice può diventare anche un checkpoint (nome, nota, foto); se lo è già, si apre per modificarlo
+                RoundBtn(Icons.Filled.Flag, tr("Rendi checkpoint", "Make checkpoint"), size = 46.dp,
+                    tint = if (wps.any { w -> anchors.getOrNull(selIdx)?.let { Geo.dist(it, w.ll) < 2.0 } == true }) pal.accent else pal.text) { vm.planVertexWaypoint() }
                 RoundBtn(Icons.Filled.Delete, tr("Elimina vertice", "Delete vertex"), size = 46.dp, tint = pal.danger) { vm.planDeleteSelected() }
                 RoundBtn(Icons.Filled.Check, tr("Fine", "Done"), size = 46.dp) { vm.planSelect(null) }
             }

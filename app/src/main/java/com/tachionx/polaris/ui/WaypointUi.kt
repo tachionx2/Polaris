@@ -186,6 +186,7 @@ fun WaypointEditorHost(vm: MainVm) {
     val ed = e ?: return
     val hint = when (ed.mode) {
         WpMode.HERE -> tr("Nel punto esatto in cui sei ora", "At the exact spot where you are now")
+        WpMode.PLAN_VERTEX -> tr("Sul vertice selezionato del percorso: lo segue se lo sposti", "On the selected route vertex: it follows it if you move it")
         WpMode.PLAN_ADD -> tr("Verrà posizionato al mirino, al centro della mappa", "Placed at the crosshair, in the map center")
         WpMode.TRACK_ADD -> tr("Nel punto scelto sulla mappa", "At the point chosen on the map")
         else -> ed.ll?.let { Geo.dms(it) } ?: ""

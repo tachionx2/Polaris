@@ -38,7 +38,7 @@ enum class Mode { MAP, PREVIEW, NAV, PLAN, HUD }
 enum class Sheet { NONE, SEARCH, PLACE, DASH, WEATHER, FUEL, TRACKS, TRACK, OFFLINE, SETTINGS, SOS, LAYERS, POIS, ADD_STOP, SHARE, RECORD, FITNESS, MYPLACES }
 enum class PickTarget { ORIGIN, DEST, STOP, PIN, PARKING, WAYPOINT }
 /** Dove va il punto di interesse che si sta creando o modificando. */
-enum class WpMode { HERE, TRACK_ADD, TRACK_EDIT, PLAN_ADD, PLAN_EDIT }
+enum class WpMode { HERE, TRACK_ADD, TRACK_EDIT, PLAN_ADD, PLAN_EDIT, PLAN_VERTEX }
 data class WpEdit(val mode: WpMode, val ll: LL?, val index: Int = -1, val initial: Waypoint? = null, val track: Track? = null)
 /** Tappa dell'anteprima di una traccia: partenza, punti di interesse in ordine lungo il tracciato, arrivo. */
 data class Checkpoint(val ll: LL, val title: String, val emoji: String, val desc: String, val photos: List<String>,
@@ -1116,6 +1116,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 val seg = runCatching { Router.snapSegment(a, ll, settings.value.vehicle, settings.value) }.getOrNull()
                 if (seg != null && idx < planSegments.value.size) {
                     planSegments.value = planSegments.value.toMutableList().also { it[idx] = seg }
+                    snapAnchors(idx, seg)
                 } else Core.toast(tr("Nessun sentiero trovato: uso una linea retta", "No trail found: using a straight line"))
                 planBusy.value = false
                 refreshPlanMap(); updatePlanProfile()
@@ -1135,6 +1136,41 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     /** Aggiunge un punto dove sta il mirino (centro mappa). */
     fun planAddAtCenter() { map?.screenCenter()?.let { planTap(it) } }
+
+    /**
+     * "Segui strade/sentieri": i vertici messi a mano vengono portati esattamente sul tracciato calcolato
+     * (inizio e fine del tratto), così non restano più a lato della strada. I checkpoint legati a un vertice lo seguono.
+     */
+    private fun snapAnchors(i: Int, seg: List<LL>) {
+        if (!planSnap.value || seg.size < 2) return
+        val an = planAnchors.value.toMutableList()
+        if (i !in an.indices || i + 1 !in an.indices) return
+        fun put(k: Int, to: LL) {
+            val old = an[k]
+            if (old == to || Geo.dist(old, to) > 400) return   // strada troppo lontana: il punto resta dove l'hai messo
+            an[k] = to
+            android.util.Log.i("POLAPP", "plan snap vertex $k moved ${Geo.dist(old, to).toInt()} m")
+            moveVertexWaypoints(old, to)
+        }
+        if (i == 0) put(0, seg.first())
+        put(i + 1, seg.last())
+        planAnchors.value = an
+    }
+
+    /** I checkpoint creati su un vertice restano attaccati al vertice quando questo si sposta. */
+    private fun moveVertexWaypoints(old: LL, to: LL) {
+        if (planWaypoints.value.none { Geo.dist(it.ll, old) < 2.0 }) return
+        planWaypoints.value = planWaypoints.value.map { if (Geo.dist(it.ll, old) < 2.0) it.copy(lat = to.lat, lon = to.lon) else it }
+    }
+
+    /** Vertice selezionato → checkpoint (nome, nota, foto); se lo è già, lo apre per modificarlo. */
+    fun planVertexWaypoint() {
+        val a = planAnchors.value.getOrNull(planSelected.value ?: return) ?: return
+        val i = planWaypoints.value.indexOfFirst { Geo.dist(it.ll, a) < 2.0 }
+        if (i >= 0) planEditWaypoint(i) else wpEdit.value = WpEdit(WpMode.PLAN_VERTEX, a)
+    }
+
+    fun planSelectedIsWaypoint(): Boolean = planAnchors.value.getOrNull(planSelected.value ?: -1)?.let { a -> planWaypoints.value.any { Geo.dist(it.ll, a) < 2.0 } } == true
 
     private suspend fun segmentBetween(a: LL, b: LL): List<LL> =
         if (!planSnap.value) listOf(a, b)
@@ -1157,7 +1193,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 val b = planAnchors.value.getOrNull(i + 1) ?: continue
                 val seg = segmentBetween(a, b)
                 val cur = planSegments.value.toMutableList()
-                if (i in cur.indices) { cur[i] = seg; planSegments.value = cur }
+                if (i in cur.indices) { cur[i] = seg; planSegments.value = cur; if (planAnchors.value.getOrNull(i) == a && planAnchors.value.getOrNull(i + 1) == b) snapAnchors(i, seg) }
             }
             planBusy.value = false
             refreshPlanMap(); updatePlanProfile()
@@ -1167,6 +1203,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     fun planMoveSelectedToCenter() {
         val i = planSelected.value ?: return
         val c = map?.screenCenter() ?: return
+        planAnchors.value.getOrNull(i)?.let { moveVertexWaypoints(it, c) }
         planAnchors.value = planAnchors.value.toMutableList().also { it[i] = c }
         rebuildSegments(listOf(i - 1, i))
     }
@@ -1313,7 +1350,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     /** Pianificatore: le foto tolte si cancellano davvero solo al salvataggio del percorso. */
     private val planTrash = ArrayList<String>()
     fun removePhoto(e: WpEdit, name: String) {
-        if (e.mode == WpMode.PLAN_EDIT || e.mode == WpMode.PLAN_ADD) planTrash.add(name) else Core.store.deletePhoto(name)
+        if (e.mode == WpMode.PLAN_EDIT || e.mode == WpMode.PLAN_ADD || e.mode == WpMode.PLAN_VERTEX) planTrash.add(name) else Core.store.deletePhoto(name)
     }
 
     fun saveWaypoint(e: WpEdit, w0: Waypoint) {
@@ -1321,7 +1358,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         val ll = e.initial?.ll ?: e.ll ?: return
         val w = w0.copy(lat = ll.lat, lon = ll.lon, time = w0.time ?: if (e.mode == WpMode.HERE) System.currentTimeMillis() else null)
         when (e.mode) {
-            WpMode.PLAN_ADD -> { planWaypoints.value = planWaypoints.value + w; refreshPlanMap() }
+            WpMode.PLAN_ADD, WpMode.PLAN_VERTEX -> { planWaypoints.value = planWaypoints.value + w; refreshPlanMap() }
             WpMode.PLAN_EDIT -> { planWaypoints.value = planWaypoints.value.mapIndexed { i, x -> if (i == e.index) w else x }; refreshPlanMap() }
             WpMode.TRACK_ADD -> e.track?.let { t ->
                 val nt = t.copy(waypoints = t.waypoints + w)

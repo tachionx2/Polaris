@@ -118,6 +118,22 @@ shot 08_plan
 deep "polaris://zoom?z=11"; sleep 5
 shot 09_plan_zoom11
 deep "polaris://end"; sleep 2
+# 3-bis) "Segui strade": i vertici finiscono sul tracciato; un vertice diventa checkpoint
+deep "polaris://zoom?z=16"; sleep 4
+deep "polaris://plan"; sleep 4
+deep "polaris://plansnap"; sleep 1
+tapText "＋"; sleep 2
+adb shell input swipe 540 1300 250 950 400; sleep 3
+tapText "＋"; sleep 9
+adb shell input swipe 540 1300 850 1000 400; sleep 3
+tapText "＋"; sleep 9
+shot 09a_plan_snap
+deep "polaris://plansel?i=1"; sleep 3
+shot 09b_plan_vertex
+deep "polaris://planwp"; sleep 3
+tapText "Salva"; sleep 3
+shot 09c_plan_vertex_checkpoint
+deep "polaris://end"; sleep 2
 
 # 3b) Registrazione: me stesso (automatica) + l'amico seguito (motocross, traguardo automatico)
 deep "polaris://recsheet"; sleep 4
