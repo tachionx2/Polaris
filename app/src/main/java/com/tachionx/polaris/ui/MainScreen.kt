@@ -502,6 +502,12 @@ fun MainScreen(vm: MainVm) {
                             modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 7.dp))
                     }
                     RoundBtn(Icons.Filled.Layers, tr("Mappa", "Map"), size = bs) { vm.open(Sheet.LAYERS) }
+                    // Segna un punto (checkpoint con nota e foto, oppure autovelox) dove sei: sempre disponibile sulla mappa
+                    if (mode == Mode.MAP) Box(Modifier.size(bs).satin(pal, CircleShape).clickable { vm.markHere() }, contentAlignment = Alignment.Center) {
+                        Text("📍", fontSize = 17.sp)
+                        Text("+", color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Black,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 8.dp))
+                    }
                     RoundBtn(Icons.Filled.Info, tr("Dove sono", "Where am I"), size = bs, onLong = { vm.open(Sheet.DASH) }) { Core.speakWhereAmI(); vm.open(Sheet.DASH) }
                     if (mode == Mode.NAV) RoundBtn(Icons.Filled.Mic, tr("Aggiungi tappa a voce", "Add stop by voice"), size = bs) { dictateNav() }
                     if (mode == Mode.NAV) RoundBtn(if (p.voice) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, tr("Voce", "Voice"), size = bs) {
@@ -559,7 +565,8 @@ fun MainScreen(vm: MainVm) {
             }
             // in viaggio: un tocco segna il punto esatto in cui sei (nome, nota, foto); poi SOS
             val markSos: @Composable () -> Unit = {
-                if (nav.active || trackFollow != null || selfRec != null || (fix?.kmh ?: 0f) > 12f) {
+                // in navigazione sta qui accanto a SOS; sulla mappa normale è sempre nella colonna dei pulsanti a destra
+                if (mode == Mode.NAV) {
                     Spacer(Modifier.width(10.dp))
                     Box(Modifier.requiredSize(54.dp).satin(pal, CircleShape).clickable { vm.markHere() }, contentAlignment = Alignment.Center) {
                         Text("📍", fontSize = 20.sp)
