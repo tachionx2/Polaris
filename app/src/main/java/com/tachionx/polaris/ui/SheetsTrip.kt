@@ -109,7 +109,8 @@ fun DashSheet(vm: MainVm) {
             Text("${f.ll}  ±${f.accuracy.toInt()} m", color = pal.textDim, fontSize = 12.sp)
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(tr("Dimmi dove sono", "Tell me where I am"), emoji = "🔊") { Core.speakWhereAmI() }
+            val talking by Core.whereSpeaking.collectAsState()
+            Pill(if (talking) tr("Ferma la voce", "Stop voice") else tr("Dimmi dove sono", "Tell me where I am"), emoji = if (talking) "⏹" else "🔊", selected = talking) { Core.speakWhereAmI() }
             Pill(tr("Condividi", "Share"), emoji = "📤") { vm.openShare(null) }
         }
 

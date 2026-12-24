@@ -168,7 +168,8 @@ object Core {
                 runCatching { Geocoder.reverse(f.ll) }.onSuccess { w ->
                     // senza rete il risultato offline non ha Paese/provincia: tieni quelli noti
                     val old = where.value
-                    where.value = if (w.countryCode == null && old != null) w.copy(countryCode = old.countryCode, country = old.country, region = old.region, province = w.province ?: old.province) else w
+                    where.value = (if (w.countryCode == null && old != null) w.copy(countryCode = old.countryCode, country = old.country, region = old.region, province = w.province ?: old.province) else w)
+                        .let { n -> if (n.nearestCity == null && old?.nearestCity != null) n.copy(nearestCity = old.nearestCity, nearestCityKm = old.nearestCityKm) else n }
                 }
             }
         }
@@ -305,22 +306,63 @@ object Core {
         location.fix.value?.let { checkFollow(it) }
     }
 
-    /** Annuncia a voce dove ci si trova: comune, provincia, città vicina, direzione, quota. */
+    /** true mentre sta dicendo "dove sono" (il pulsante diventa "Ferma"). */
+    val whereSpeaking = MutableStateFlow(false)
+    private var whereJob: Job? = null
+    private var nearCity: Triple<String, Double, LL>? = null
+
+    /**
+     * Dice dove ci si trova UNA volta, subito, solo quando lo si chiede: usa i dati già noti (aggiornati mentre ci si muove)
+     * e al massimo attende un paio di secondi per la via. Un secondo tocco mentre parla la ferma.
+     * Non ripete mai da sola: niente richieste lente in coda che parlano minuti dopo.
+     */
     fun speakWhereAmI() {
+        if (whereJob?.isActive == true) { stopWhereAmI(); return }
         val f = location.fix.value ?: run { voice.say(tr("Posizione GPS non ancora disponibile", "GPS position not available yet"), force = true); return }
-        scope.launch {
-            val w = runCatching { Geocoder.reverse(f.ll) }.getOrNull() ?: where.value
-            val city = runCatching { Overpass.nearestCity(f.ll) }.getOrNull()
-            if (w != null) where.value = w.copy(nearestCity = city?.first, nearestCityKm = city?.second?.div(1000))
-            val parts = ArrayList<String>()
-            if (w?.municipality != null) parts.add(tr("Sei a ${w.municipality}", "You are in ${w.municipality}") + (w.province?.let { ", $it" } ?: ""))
-            w?.road?.let { parts.add(tr("su $it", "on $it")) }
-            if (city != null && city.first != w?.municipality) parts.add(tr("a ${(city.second / 1000).toInt()} chilometri da ${city.first}", "${(city.second / 1000).toInt()} kilometers from ${city.first}"))
-            val dir = f.bearing?.toDouble() ?: compass.heading.value?.toDouble()
-            dir?.let { parts.add(tr("direzione ${Geo.cardinalName(it)}", "heading ${it.toInt()} degrees")) }
-            f.altitude?.let { parts.add(tr("quota ${it.toInt()} metri", "altitude ${it.toInt()} meters")) }
-            voice.say(parts.joinToString(", ").ifBlank { tr("Posizione non disponibile", "Position not available") }, urgent = true, force = true)
+        whereJob = scope.launch {
+            whereSpeaking.value = true
+            try {
+                var w = where.value
+                val stale = w == null || lastWhereAt?.let { Geo.dist(it, f.ll) > 400 } != false
+                if (stale) {
+                    val fresh = kotlinx.coroutines.withTimeoutOrNull(2500) { runCatching { Geocoder.reverse(f.ll) }.getOrNull() }
+                    if (fresh != null) {
+                        w = if (fresh.countryCode == null && w != null) fresh.copy(countryCode = w.countryCode, country = w.country, region = w.region, province = fresh.province ?: w.province) else fresh
+                        lastWhereAt = f.ll
+                    }
+                }
+                val city = nearCity?.takeIf { Geo.dist(it.third, f.ll) < 5000 }
+                if (w != null) where.value = w.copy(nearestCity = city?.first ?: w.nearestCity, nearestCityKm = city?.second?.div(1000) ?: w.nearestCityKm)
+                val parts = ArrayList<String>()
+                if (w?.municipality != null) parts.add(tr("Sei a ${w.municipality}", "You are in ${w.municipality}") + (w.province?.takeIf { it != w.municipality }?.let { ", $it" } ?: ""))
+                w?.road?.let { parts.add(tr("su $it", "on $it")) }
+                w?.country?.let { parts.add(it) }
+                if (city != null && city.first != w?.municipality) parts.add(tr("a ${(city.second / 1000).toInt()} chilometri da ${city.first}", "${(city.second / 1000).toInt()} kilometers from ${city.first}"))
+                val dir = f.bearing?.toDouble() ?: compass.heading.value?.toDouble()
+                dir?.let { parts.add(tr("direzione ${Geo.cardinalName(it)}", "heading ${it.toInt()} degrees")) }
+                f.altitude?.let { parts.add(tr("quota ${it.toInt()} metri", "altitude ${it.toInt()} meters")) }
+                val text = parts.joinToString(", ").ifBlank { tr("Posizione non disponibile", "Position not available") }
+                android.util.Log.i("POLAPP", "where say stale=$stale '$text'")
+                voice.say(text, urgent = true, force = true)
+                // la città vicina si aggiorna in silenzio per la scheda e per la prossima richiesta: non fa mai parlare
+                if (city == null) scope.launch {
+                    kotlinx.coroutines.withTimeoutOrNull(20_000) { runCatching { Overpass.nearestCity(f.ll) }.getOrNull() }?.let { c ->
+                        nearCity = Triple(c.first, c.second, f.ll)
+                        where.value?.let { cur -> where.value = cur.copy(nearestCity = c.first, nearestCityKm = c.second / 1000) }
+                    }
+                }
+                delay(500)
+                var n = 0
+                while (voice.isSpeaking && n++ < 300) delay(200)
+            } finally { whereSpeaking.value = false }
         }
+    }
+
+    fun stopWhereAmI() {
+        whereJob?.cancel(); whereJob = null
+        android.util.Log.i("POLAPP", "where stop")
+        voice.stop()
+        whereSpeaking.value = false
     }
 
     /** Istantanea per la condivisione live: posizione, velocità e dati del viaggio in corso. */

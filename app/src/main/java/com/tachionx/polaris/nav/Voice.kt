@@ -122,6 +122,15 @@ class Voice(private val ctx: Context) : TextToSpeech.OnInitListener {
      */
     @Volatile var testLog = false
 
+    val isSpeaking: Boolean get() = runCatching { tts?.isSpeaking == true }.getOrDefault(false)
+
+    /** Zittisce subito la voce (frase in corso e quelle in coda). */
+    fun stop() {
+        runCatching { tts?.stop() }
+        synchronized(this) { active.clear(); speakingPriority = 0 }
+        releaseFocus()
+    }
+
     fun say(text: String, urgent: Boolean = false, force: Boolean = false, priority: Int = if (urgent) 1 else 0) {
         if (testLog) android.util.Log.i("POLAPP", "say p=$priority d=${com.tachionx.polaris.Core.nav.state.value.distToNext.toInt()} " +
             "kmh=${com.tachionx.polaris.Core.location.fix.value?.kmh?.toInt()} '$text'")

@@ -40,6 +40,12 @@ shot 01_map
 land() { adb shell settings put system accelerometer_rotation 0 < /dev/null; adb shell settings put system user_rotation 1 < /dev/null; sleep 5; }
 port() { adb shell settings put system user_rotation 0 < /dev/null; sleep 5; }
 land; shot L1_map; port
+# "dove sono": parla subito e una volta sola; un secondo tocco la ferma
+echo "POLTEST where tap $(date +%T)"; adb shell log -t POLAPP "where tap" < /dev/null
+deep "polaris://where"; sleep 1
+deep "polaris://where"; sleep 4
+deep "polaris://where"; sleep 120
+adb logcat -d < /dev/null | grep "POLAPP.*where" | sed 's/^/POLTEST /'
 deep "polaris://nomaneuver"; sleep 1
 
 # 1) Posizione in tempo reale: avvio e lettura del link
