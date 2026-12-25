@@ -188,6 +188,9 @@ fun SettingsSheet(vm: MainVm) {
         Text(tr("Facoltativo: chiave gratuita TomTom (developer.tomtom.com, 2.500 richieste al giorno). Aggiunge ritardi, code e deviazioni.",
             "Optional: free TomTom key (developer.tomtom.com, 2,500 requests/day). Adds delays, jams and detours."), color = pal.textDim, fontSize = 12.sp)
         Field(tr("Chiave API TomTom", "TomTom API key"), p.tomtomKey) { v -> up { it.copy(tomtomKey = v.trim()) } }
+        Field(tr("Chiave Tankerkönig (prezzi carburante in Germania)", "Tankerkönig key (fuel prices in Germany)"), p.tankerKey) { v -> up { it.copy(tankerKey = v.trim()) } }
+        Text(tr("Gratuita e personale: si richiede su creativecommons.tankerkoenig.de. Italia, Francia, Spagna e Austria funzionano senza chiave.",
+            "Free and personal: request it at creativecommons.tankerkoenig.de. Italy, France, Spain and Austria work without a key."), color = pal.textDim, fontSize = 11.sp)
 
         SectionTitle("HUD")
         Choice(HudFlip.entries, p.hudFlip, { it.label }) { f -> up { it.copy(hudFlip = f) } }

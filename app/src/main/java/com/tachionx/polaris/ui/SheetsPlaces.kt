@@ -256,6 +256,10 @@ fun PlaceSheet(vm: MainVm) {
             color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium,
             modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.close(); vm.setOrigin(place) }.padding(6.dp),
         )
+        // stelle e recensioni sono dati di Google: un tocco le apre in Google Maps su questo luogo
+        if (place.kind != "pin" && place.name.isNotBlank()) Text("★ " + tr("Recensioni e foto su Google Maps", "Reviews and photos on Google Maps"),
+            color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { Actions.openReviews(ctx, place.name, place.ll) }.padding(6.dp))
         Text("📷 " + tr("Segnala un autovelox in questo punto", "Report a speed camera at this point"),
             color = pal.textDim, fontSize = 13.sp,
             modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.reportCamera(place.ll); vm.close() }.padding(6.dp))

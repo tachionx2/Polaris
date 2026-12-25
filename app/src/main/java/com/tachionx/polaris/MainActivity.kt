@@ -226,6 +226,12 @@ class MainActivity : ComponentActivity() {
             // test: lettura simulata del contapassi (gli emulatori non hanno il sensore)
             "steps" -> u.getQueryParameter("v")?.toLongOrNull()?.let { com.tachionx.polaris.fitness.Steps.onCounter(it); com.tachionx.polaris.fitness.Steps.checkGoals(this) }
             "markhere" -> vm.markHere()
+            "fueltest" -> lifecycleScope.launch {
+                val c = com.tachionx.polaris.util.LL(u.getQueryParameter("lat")?.toDoubleOrNull() ?: 0.0, u.getQueryParameter("lon")?.toDoubleOrNull() ?: 0.0)
+                val r = runCatching { com.tachionx.polaris.net.FuelPrices.nearby(c, com.tachionx.polaris.data.Fuel.DIESEL) }
+                android.util.Log.i("POLAPP", "fueltest ${c.lat},${c.lon} -> " + (r.exceptionOrNull()?.toString()?.take(120)
+                    ?: r.getOrNull()?.take(2)?.joinToString(" | ") { "${it.brand}/${it.name} ${it.address} ${it.prices} ${it.distanceM.toInt()}m" }))
+            }
             "plansel" -> vm.planSelect(u.getQueryParameter("i")?.toIntOrNull())
             "plansnap" -> vm.planSnap.value = true
             "planwp" -> vm.planVertexWaypoint()

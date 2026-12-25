@@ -126,6 +126,7 @@ object Core {
             settings.state.collect { p ->
                 voice.enabled = p.voice
                 voice.configure(p.voiceEngine, p.voiceName, p.voiceRate, p.voiceDuck)
+                com.tachionx.polaris.net.FuelPrices.tankerKey = p.tankerKey
                 if (p.crashDetection && crashDetector == null) {
                     crashDetector = CrashDetector(ctx) { g -> if (crash.value == null) crash.value = g }.also { it.start() }
                 } else if (!p.crashDetection) {

@@ -67,6 +67,12 @@ object Actions {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number.trim())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
+    /** Apre Google Maps sul luogo per vedere stelle, recensioni e foto (dati di Google, non disponibili gratis dentro l'app). */
+    fun openReviews(ctx: Context, name: String, ll: LL) {
+        val u = Uri.parse("https://www.google.com/maps/search/${Uri.encode(name)}/@${ll.lat},${ll.lon},17z")
+        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
     fun openInMaps(ctx: Context, ll: LL, label: String) {
         val u = Uri.parse("geo:${ll.lat},${ll.lon}?q=${ll.lat},${ll.lon}(${Uri.encode(label)})")
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

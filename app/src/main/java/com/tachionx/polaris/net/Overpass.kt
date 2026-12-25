@@ -306,6 +306,8 @@ object Overpass {
             t.keys().forEach { key -> tags[key] = t.optString(key) }
             val name = tags["name"] ?: tags["brand"] ?: tags["operator"] ?: cat.label
             val detail = listOfNotNull(
+                tags["stars"]?.toIntOrNull()?.takeIf { it in 1..5 }?.let { "★".repeat(it) },
+                tags["cuisine"]?.replace(';', ',')?.replace('_', ' ')?.take(28),
                 listOfNotNull(tags["addr:street"], tags["addr:housenumber"]).joinToString(" ").ifBlank { null },
                 tags["addr:city"],
                 tags["opening_hours"]?.let { "⏰ $it" },

@@ -267,7 +267,7 @@ fun FuelSheet(vm: MainVm) {
             Pill(tr("Più economici", "Cheapest"), selected = !byDist) { byDist = false }
             Pill(tr("Più vicini", "Nearest"), selected = byDist) { byDist = true }
         }
-        if (loading && st.isEmpty()) Text(tr("Scarico i prezzi ufficiali del giorno (MIMIT)…", "Downloading today's official prices (MIMIT)…"), color = pal.textDim, fontSize = 12.sp)
+        if (loading && st.isEmpty()) Text(tr("Scarico i prezzi ufficiali…", "Downloading official prices…"), color = pal.textDim, fontSize = 12.sp)
         LazyColumn(Modifier.heightIn(max = 460.dp)) {
             items(if (byDist) st.sortedBy { it.distanceM } else st) { s ->
                 Row(
@@ -284,11 +284,17 @@ fun FuelSheet(vm: MainVm) {
                 }
             }
             if (st.isEmpty() && !loading) {
-                item { Text(tr("Prezzi disponibili solo in Italia. Distributori OSM nella zona:", "Prices available only in Italy. OSM stations nearby:"), color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp)) }
+                item { Text(tr("Distributori nella zona (senza prezzo):", "Stations nearby (no prices):"), color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp)) }
                 items(fb) { pl -> PlaceRow(pl, vm.myLL) { vm.showPlace(pl) } }
             }
         }
-        if (st.isNotEmpty()) Text(tr("Prezzi self-service comunicati al MIMIT (Osservaprezzi carburanti)", "Self-service prices reported to MIMIT (Italy)"), color = pal.textDim, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+        // dove i prezzi non ci sono, si dice chiaramente perché
+        if (!loading && st.isEmpty() && fb.isNotEmpty()) Text(
+            if (com.tachionx.polaris.net.FuelPrices.lastCountry == "de" && p.tankerKey.isBlank())
+                tr("Germania: per i prezzi serve la chiave gratuita Tankerkönig (Opzioni → in fondo). Intanto ecco i distributori senza prezzo.", "Germany: prices need the free Tankerkönig key (Settings, at the bottom). Meanwhile, stations without prices.")
+            else tr("In questo Paese non esiste una fonte pubblica e gratuita dei prezzi: distributori senza prezzo.", "No free public price source exists for this country: stations without prices."),
+            color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+        if (st.isNotEmpty()) Text(tr("Prezzi ufficiali: ", "Official prices: ") + com.tachionx.polaris.net.FuelPrices.lastSource, color = pal.textDim, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

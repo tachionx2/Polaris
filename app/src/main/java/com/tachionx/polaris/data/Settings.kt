@@ -66,6 +66,8 @@ data class Prefs(
     val emergencyNumber: String = "112",
     val emergencyContacts: String = "",
     val tomtomKey: String = "",
+    /** Chiave personale gratuita Tankerkönig: prezzi dei carburanti in Germania. */
+    val tankerKey: String = "",
     val hudFlip: HudFlip = HudFlip.VERTICAL,
     val crashDetection: Boolean = false,
     val fatigueMinutes: Int = 120,
@@ -146,6 +148,7 @@ class Settings(ctx: Context) {
             emergencyNumber = sp.getString("emergencyNumber", d.emergencyNumber) ?: d.emergencyNumber,
             emergencyContacts = sp.getString("emergencyContacts", d.emergencyContacts) ?: "",
             tomtomKey = sp.getString("tomtomKey", d.tomtomKey) ?: "",
+            tankerKey = sp.getString("tankerKey", d.tankerKey) ?: "",
             hudFlip = en("hudFlip", d.hudFlip),
             crashDetection = sp.getBoolean("crashDetection", d.crashDetection),
             fatigueMinutes = sp.getInt("fatigueMinutes", d.fatigueMinutes),
@@ -202,6 +205,7 @@ class Settings(ctx: Context) {
             .putString("emergencyNumber", p.emergencyNumber)
             .putString("emergencyContacts", p.emergencyContacts)
             .putString("tomtomKey", p.tomtomKey)
+            .putString("tankerKey", p.tankerKey)
             .putString("hudFlip", p.hudFlip.name)
             .putBoolean("crashDetection", p.crashDetection)
             .putInt("fatigueMinutes", p.fatigueMinutes)
