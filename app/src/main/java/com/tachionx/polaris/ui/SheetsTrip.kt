@@ -267,8 +267,10 @@ fun FuelSheet(vm: MainVm) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(s.brand.ifBlank { s.name }, color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${s.address} · ${Geo.formatDist(s.distanceM)}", color = pal.textDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(s.address, color = pal.textDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    // distanza da te sempre visibile (prima finiva tagliata dopo l'indirizzo)
+                    Text(Geo.formatDist(s.distanceM), color = pal.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 10.dp))
                     Text(s.priceFor(p.fuel)?.let { String.format(Locale.ITALY, "€ %.3f", it) } ?: "—", color = pal.accent, fontSize = 17.sp, fontWeight = FontWeight.Bold, style = Num)
                 }
             }
@@ -276,6 +278,10 @@ fun FuelSheet(vm: MainVm) {
                 item { Text(tr("Prezzi disponibili solo in Italia. Distributori OSM nella zona:", "Prices available only in Italy. OSM stations nearby:"), color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp)) }
                 items(fb) { pl -> PlaceRow(pl, vm.myLL) { vm.showPlace(pl) } }
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryBtn(tr("Chiudi ricerca", "Close search"), Modifier.weight(1f)) { vm.clearPois(); vm.close() }
+            PrimaryBtn(tr("Vedi sulla mappa", "Show on map"), Modifier.weight(1f)) { vm.close() }
         }
         if (st.isNotEmpty()) Text(tr("Prezzi self-service comunicati al MIMIT (Osservaprezzi carburanti)", "Self-service prices reported to MIMIT (Italy)"), color = pal.textDim, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
     }

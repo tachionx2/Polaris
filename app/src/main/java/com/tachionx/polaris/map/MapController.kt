@@ -96,6 +96,8 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         st.addImage("camera", cameraBitmap(pal.camera))
         st.addImage("parking", parkingBitmap())
         st.addImage("pin", pinBitmap(pal.route))
+        poiColor = pal.poi
+        poiLabelImages.forEach { (id, t) -> runCatching { st.addImage(id, labelBitmap(t, pal.poi)) } }
         listOf("myplaces", "offline-preview", "alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
@@ -154,6 +156,9 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
             P.circleStrokeColor(pal.planned), P.circleStrokeWidth(zw(2.5f))))
         add(CircleLayer("pois-c", "pois").withProperties(
             P.circleRadius(zw(7f)), P.circleColor(pal.poi), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(2f))))
+        add(SymbolLayer("pois-s", "pois").withFilter(Expression.has("icon")).withProperties(
+            P.iconImage(Expression.get("icon")), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconOffset(arrayOf(0f, -9f)),
+            P.iconAllowOverlap(false), P.iconPadding(1f), P.symbolSortKey(Expression.get("i"))).apply { minZoom = 10.5f })
         add(SymbolLayer("cameras-s", "cameras").withProperties(
             P.iconImage("camera"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
             P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(),
@@ -324,7 +329,53 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         }
         return best
     }
-    fun setPois(ps: List<Place>) = set("pois", points(ps.map { it.ll }))
+    /** Etichette dei luoghi cercati: piccole targhette disegnate dall'app (funzionano su ogni tipo di mappa, anche satellite). */
+    private val poiLabelImages = LinkedHashMap<String, String>()   // id immagine -> testo
+
+    private fun labelBitmap(text: String, color: Int): Bitmap {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(11.5f); typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD) }
+        val padX = dp(6f); val padY = dp(3.5f)
+        val w = (p.measureText(text) + padX * 2).toInt().coerceAtLeast(1)
+        val fm = p.fontMetrics
+        val h = (fm.descent - fm.ascent + padY * 2).toInt().coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val r = android.graphics.RectF(dp(0.75f), dp(0.75f), w - dp(0.75f), h - dp(0.75f))
+        p.style = Paint.Style.FILL; p.color = 0xF2FFFFFF.toInt()
+        c.drawRoundRect(r, h / 2f, h / 2f, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.2f); p.color = color
+        c.drawRoundRect(r, h / 2f, h / 2f, p)
+        p.style = Paint.Style.FILL; p.color = 0xFF2A2420.toInt()
+        c.drawText(text, padX, padY - fm.ascent, p)
+        return bmp
+    }
+
+    private var poiColor = 0xFF8A5A2B.toInt()
+
+    /** Luoghi di una ricerca per categoria: pallino + nome breve (o prezzo). I più vicini hanno la precedenza se le etichette si sovrappongono. */
+    fun setPois(ps: List<Place>, label: (Place) -> String = { it.name }) {
+        val st = style
+        poiLabelImages.keys.forEach { id -> runCatching { st?.removeImage(id) } }
+        poiLabelImages.clear()
+        val feats = ps.mapIndexed { i, pl ->
+            Feature.fromGeometry(Point.fromLngLat(pl.ll.lon, pl.ll.lat)).apply {
+                addNumberProperty("i", i)
+                val t = label(pl).trim().let { if (it.length > 20) it.take(19).trimEnd() + "…" else it }
+                if (t.isNotBlank() && i < 80) {
+                    val id = "poi-lbl-" + t.hashCode()
+                    if (poiLabelImages.put(id, t) == null) runCatching { st?.addImage(id, labelBitmap(t, poiColor)) }
+                    addStringProperty("icon", id)
+                }
+            }
+        }
+        set("pois", FeatureCollection.fromFeatures(feats))
+    }
+
+    /** Raggio (m) della zona visibile, per "Cerca in questa zona". */
+    fun viewRadiusM(): Double = runCatching {
+        val b = map.projection.visibleRegion.latLngBounds
+        Geo.dist(LL(b.center.latitude, b.center.longitude), LL(b.latitudeNorth, b.longitudeEast)) * 0.8
+    }.getOrDefault(5000.0).coerceIn(1200.0, 30000.0)
     fun setCameras(cs: List<SpeedCamera>) = set("cameras", points(cs.map { it.ll }))
     fun setMarker(ll: LL?) = set("marker", points(listOfNotNull(ll)))
     fun setAnchor(ll: LL?) = set("anchor", points(listOfNotNull(ll)))

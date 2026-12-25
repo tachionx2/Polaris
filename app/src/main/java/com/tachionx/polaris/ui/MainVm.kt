@@ -309,34 +309,69 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun searchCategory(cat: PoiCategory) {
+    /** true quando la ricerca in corso è quella dei distributori con i prezzi (scheda carburante). */
+    val poiFuel = MutableStateFlow(false)
+    private var poiJob: Job? = null
+
+    /**
+     * Ricerca per categoria. Di norma attorno a te (o lungo il percorso in navigazione);
+     * con [here] = true nella zona di mappa inquadrata ("Cerca qui"), senza spostare la mappa.
+     */
+    fun searchCategory(cat: PoiCategory, here: Boolean = false) {
         poiCategory.value = cat
+        poiFuel.value = false
         poiLoading.value = true
-        sheet.value = Sheet.POIS
-        viewModelScope.launch {
+        if (!here) sheet.value = Sheet.POIS
+        poiJob?.cancel()
+        poiJob = viewModelScope.launch {
             val nav = Core.nav.state.value
-            val res = runCatching {
-                if (nav.active && nav.route != null) Overpass.poisAlong(nav.route.points, cat, nav.segIndex)
+            val res = try {
+                if (nav.active && nav.route != null && !here) Overpass.poisAlong(nav.route.points, cat, nav.segIndex)
                 else {
-                    val c = if (followUser.value) (myLL ?: map?.center()) else map?.center()
-                    Overpass.poisAround(c ?: LL(41.9, 12.5), cat)
+                    val c = (if (here) map?.center() else (myLL ?: map?.center())) ?: LL(41.9, 12.5)
+                    if (here) Overpass.poisAround(c, cat, (map?.viewRadiusM() ?: 5000.0).toInt())
+                    else {
+                        // attorno a te: prima vicino (2 km), poi si allarga finché trova abbastanza risultati
+                        var found = Overpass.poisAround(c, cat, 2000)
+                        if (found.size < 8) found = Overpass.poisAround(c, cat, 7000)
+                        if (found.size < 4) found = Overpass.poisAround(c, cat, 25000)
+                        found
+                    }
                 }
-            }.getOrElse { Core.toast(tr("Servizio POI non raggiungibile", "POI service unavailable")); emptyList() }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                Core.toast(tr("Servizio non raggiungibile: riprova tra poco", "Service unavailable: try again shortly")); null
+            }
+            poiLoading.value = false
+            if (res == null) return@launch
             val ref = myLL ?: map?.center()
             pois.value = if (ref != null) res.sortedBy { Geo.dist(ref, it.ll) } else res
             map?.setPois(pois.value)
-            poiLoading.value = false
-            if (!nav.active && pois.value.isNotEmpty()) map?.fit(pois.value.take(25).map { it.ll } + listOfNotNull(myLL), bottomPx = 600)
+            if (pois.value.isEmpty()) Core.toast(tr("Niente trovato in questa zona", "Nothing found in this area"))
+            else if (!nav.active && !here) map?.fit(pois.value.take(25).map { it.ll } + listOfNotNull(myLL), bottomPx = 600)
         }
     }
 
-    fun clearPois() { pois.value = emptyList(); poiCategory.value = null; map?.setPois(emptyList()) }
+    /** "Cerca qui": ripete la ricerca attiva nella zona di mappa che stai guardando. */
+    fun searchPoisHere() {
+        if (poiFuel.value) loadFuel(here = true) else poiCategory.value?.let { searchCategory(it, here = true) }
+    }
+
+    /** Riapre l'elenco della ricerca attiva. */
+    fun reopenPois() { if (poiCategory.value != null) sheet.value = if (poiFuel.value) Sheet.FUEL else Sheet.POIS }
+
+    /** Chiude la ricerca: via elenco e segnaposti, si torna alla mappa normale. */
+    fun clearPois() {
+        poiJob?.cancel(); poiLoading.value = false; stationsLoading.value = false
+        pois.value = emptyList(); poiCategory.value = null; poiFuel.value = false
+        stations.value = emptyList(); fuelFallback.value = emptyList()
+        map?.setPois(emptyList())
+    }
 
     // ------------------------------ ITINERARIO ------------------------------
 
     fun navigateTo(p: Place) {
         val nav = Core.nav.state.value
-        if (nav.active) { Core.nav.addStop(Stop(p.ll, p.title), asNext = true); close(); return }
+        if (nav.active) { Core.nav.addStop(Stop(p.ll, p.title), asNext = true); clearPois(); close(); return }
         destinations.value = listOf(Stop(p.ll, p.title))
         origin.value = null
         planRoute()
@@ -344,7 +379,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun addDestination(p: Place) {
         val nav = Core.nav.state.value
-        if (nav.active) { Core.nav.addStop(Stop(p.ll, p.title)); close(); return }
+        if (nav.active) { Core.nav.addStop(Stop(p.ll, p.title)); clearPois(); close(); return }
         if (destinations.value.size >= 25) { Core.toast(tr("Massimo 25 tappe", "Maximum 25 stops")); return }
         destinations.value = destinations.value + Stop(p.ll, p.title)
         planRoute()
@@ -1636,18 +1671,34 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------ CARBURANTE ------------------------------
 
-    fun loadFuel() {
-        sheet.value = Sheet.FUEL
+    fun loadFuel(here: Boolean = false) {
+        if (!here) sheet.value = Sheet.FUEL
+        val c = (if (here) map?.center() else (myLL ?: map?.center())) ?: return
         stationsLoading.value = true
-        val c = myLL ?: map?.center() ?: return
-        viewModelScope.launch {
-            val st = runCatching { FuelPrices.nearby(c, settings.value.fuel) }.getOrDefault(emptyList())
-            stations.value = st
+        val fuelCat = Overpass.categories.first { it.id == "fuel" }
+        poiCategory.value = fuelCat
+        poiFuel.value = true
+        poiJob?.cancel()
+        poiJob = viewModelScope.launch {
+            val fuel = settings.value.fuel
+            val st = try { FuelPrices.nearby(c, fuel) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            // le distanze sono sempre da dove sei tu, anche cercando in un'altra zona
+            val me = myLL
+            stations.value = if (me != null) st.map { it.copy(distanceM = Geo.dist(me, it.ll)) } else st
             if (st.isEmpty()) {
-                fuelFallback.value = runCatching { Overpass.poisAround(c, Overpass.categories.first { it.id == "fuel" }, 8000) }.getOrDefault(emptyList())
-            }
-            map?.setPois(if (st.isNotEmpty()) st.map { Place(it.name, it.address, it.ll) } else fuelFallback.value)
+                fuelFallback.value = try { Overpass.poisAround(c, fuelCat, if (here) (map?.viewRadiusM() ?: 8000.0).toInt() else 8000) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            } else fuelFallback.value = emptyList()
+            // sulla mappa: prezzo + marca accanto a ogni distributore
+            val prices = HashMap<LL, String>()
+            pois.value = if (st.isNotEmpty()) stations.value.map { s ->
+                Place(s.brand.ifBlank { s.name }, s.address, s.ll, "fuel").also { pl ->
+                    prices[pl.ll] = (s.priceFor(fuel)?.let { String.format(java.util.Locale.ITALY, "%.3f ", it) } ?: "") + s.brand.ifBlank { s.name }.take(10)
+                }
+            } else fuelFallback.value
+            map?.setPois(pois.value) { prices[it.ll] ?: it.name }
             stationsLoading.value = false
+            if (pois.value.isEmpty()) Core.toast(tr("Nessun distributore trovato in questa zona", "No fuel stations found in this area"))
         }
     }
 

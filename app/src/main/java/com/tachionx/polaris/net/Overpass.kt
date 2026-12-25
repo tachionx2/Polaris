@@ -41,6 +41,12 @@ object Overpass {
         PoiCategory("station", "Stazioni", "Stations", "🚉", """["railway"~"^(station|halt)$"]"""),
         PoiCategory("police", "Polizia", "Police", "👮", """["amenity"="police"]"""),
         PoiCategory("repair", "Officine", "Repairs", "🔧", """["shop"~"^(car_repair|motorcycle_repair|bicycle|tyres)$"]"""),
+        PoiCategory("hair", "Parrucchieri", "Hairdressers", "💈", """["shop"~"^(hairdresser|beauty)$"]"""),
+        PoiCategory("craft", "Artigiani", "Tradespeople", "🛠️", """["craft"~"^(plumber|electrician|hvac|carpenter|locksmith|painter|gardener|roofer|builder|glaziery|tiler)$"]"""),
+        PoiCategory("inspect", "Revisioni", "Vehicle inspection", "🔍", """["amenity"="vehicle_inspection"]"""),
+        PoiCategory("doctor", "Medici", "Doctors", "🩺", """["amenity"~"^(doctors|dentist|veterinary)$"]"""),
+        PoiCategory("post", "Poste", "Post offices", "📮", """["amenity"="post_office"]"""),
+        PoiCategory("office", "Aziende e uffici", "Companies", "🏢", """["office"]"""),
         PoiCategory("school", "Istituti", "Schools & offices", "🏫", """["amenity"~"^(school|university|college|townhall)$"]"""),
         PoiCategory("water", "Fontanelle", "Drinking water", "🚰", """["amenity"="drinking_water"]"""),
         PoiCategory("toilet", "Bagni", "Toilets", "🚻", """["amenity"="toilets"]"""),
@@ -216,10 +222,11 @@ object Overpass {
     suspend fun poisAround(center: LL, cat: PoiCategory, radiusM: Int = 5000): List<Place> {
         val q = String.format(
             Locale.US,
-            "[out:json][timeout:25];(node%s(around:%d,%.6f,%.6f);way%s(around:%d,%.6f,%.6f););out center tags 60;",
+            "[out:json][timeout:25];(node%s(around:%d,%.6f,%.6f);way%s(around:%d,%.6f,%.6f););out center tags 400;",
             cat.filter, radiusM, center.lat, center.lon, cat.filter, radiusM, center.lat, center.lon
         )
-        return parsePlaces(query(q), cat).sortedBy { Geo.dist(center, it.ll) }
+        // se ne chiedono molti e si tengono i più vicini: prima il server ne dava 60 a caso, non i 60 più vicini
+        return parsePlaces(query(q), cat).sortedBy { Geo.dist(center, it.ll) }.take(80)
     }
 
     /** POI lungo il percorso: campiona il tracciato e interroga corridoi di ~1,5 km. */

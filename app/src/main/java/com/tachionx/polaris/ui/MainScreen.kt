@@ -246,6 +246,10 @@ fun MainScreen(vm: MainVm) {
     val returnOffer by vm.returnOffer.collectAsState()
     val selectedPlace by vm.selected.collectAsState()
     val trackPrev by vm.trackPreview.collectAsState()
+    val poiCat by vm.poiCategory.collectAsState()
+    val poiList by vm.pois.collectAsState()
+    val poiBusy by vm.poiLoading.collectAsState()
+    val fuelBusy by vm.stationsLoading.collectAsState()
     WaypointEditorHost(vm)
     val pendingDests by vm.destinations.collectAsState()
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
@@ -321,6 +325,20 @@ fun MainScreen(vm: MainVm) {
                     else -> {}
                 }
                 CameraBanner(camAlert, Modifier.padding(top = 8.dp))
+                // Ricerca per categoria attiva: resta visibile qui finché non la chiudi (elenco, "Cerca qui" sulla zona inquadrata, ✕)
+                poiCat?.takeIf { sheet == Sheet.NONE && (mode == Mode.MAP || mode == Mode.NAV) && trackPrev == null }?.let { pc ->
+                    Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${pc.emoji} ${pc.label}" + if (poiBusy || fuelBusy) " …" else " · ${poiList.size}", color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).clickable { vm.reopenPois() }.padding(vertical = 10.dp))
+                        Text(tr("Cerca qui", "Search here"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.searchPoisHere() }.padding(horizontal = 8.dp, vertical = 10.dp))
+                        Text(tr("Elenco", "List"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.reopenPois() }.padding(horizontal = 8.dp, vertical = 10.dp))
+                        Icon(Icons.Filled.Close, tr("Chiudi ricerca", "Close search"), tint = pal.textDim,
+                            modifier = Modifier.clip(CircleShape).clickable { vm.clearPois() }.padding(8.dp))
+                    }
+                }
                 // percorso preparato e lasciato a metà (indietro o tocco sulla mappa): si riprende da qui
                 if (mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isNotEmpty() && returnOffer == null && trackPrev == null) {
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.reopenPreview() }
@@ -335,7 +353,7 @@ fun MainScreen(vm: MainVm) {
                     }
                 }
                 // luogo scelto e scheda chiusa per sbaglio: resta qui, con Naviga a portata
-                selectedPlace?.takeIf { mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isEmpty() && returnOffer == null && trackPrev == null }?.let { sp ->
+                selectedPlace?.takeIf { mode == Mode.MAP && sheet == Sheet.NONE && !nav.active && pendingDests.isEmpty() && returnOffer == null && trackPrev == null && poiCat == null }?.let { sp ->
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.reopenSelected() }
                         .padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("📍", fontSize = 16.sp)

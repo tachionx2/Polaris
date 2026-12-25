@@ -278,14 +278,23 @@ fun PoisSheet(vm: MainVm) {
             Text("${cat?.emoji ?: ""} ${cat?.label ?: ""}", color = pal.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
-        Text(if (nav.active) tr("Lungo il percorso (prossimi 60 km)", "Along the route (next 60 km)") else tr("Nella zona visibile", "In the visible area"), color = pal.textDim, fontSize = 12.sp)
+        Text(if (nav.active) tr("Lungo il percorso (prossimi 60 km), distanze da te", "Along the route (next 60 km), distances from you") else tr("Dal più vicino a te · con \"Cerca qui\" sulla mappa cerchi in un'altra zona", "Nearest first · use \"Search here\" on the map for another area"), color = pal.textDim, fontSize = 12.sp)
         LazyColumn(Modifier.heightIn(max = 480.dp).padding(top = 6.dp)) {
             items(list) { p ->
-                PlaceRow(p, vm.myLL) { if (nav.active) vm.addDestination(p) else vm.showPlace(p) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { PlaceRow(p, vm.myLL) { if (nav.active) vm.addDestination(p) else vm.showPlace(p) } }
+                    // in viaggio il tocco sulla riga aggiunge la tappa; 🗺 la mostra prima sulla mappa
+                    if (nav.active) Text("🗺", fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.showPlace(p) }.padding(10.dp))
+                }
             }
             if (list.isEmpty() && !loading) item { Text(tr("Niente trovato qui. Sposta la mappa o allarga lo zoom.", "Nothing found here. Move or zoom out the map."), color = pal.textDim, modifier = Modifier.padding(16.dp)) }
         }
-        SecondaryBtn(tr("Pulisci dalla mappa", "Clear from map"), Modifier.fillMaxWidth().padding(top = 8.dp)) { vm.clearPois(); vm.close() }
+        if (nav.active && list.isNotEmpty()) Text(tr("Tocca un luogo per aggiungerlo come tappa, 🗺 per vederlo prima sulla mappa.", "Tap a place to add it as a stop, 🗺 to see it on the map first."),
+            color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryBtn(tr("Chiudi ricerca", "Close search"), Modifier.weight(1f)) { vm.clearPois(); vm.close() }
+            PrimaryBtn(tr("Vedi sulla mappa", "Show on map"), Modifier.weight(1f)) { vm.close() }
+        }
     }
 }
 

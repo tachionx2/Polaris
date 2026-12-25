@@ -40,6 +40,24 @@ shot 01_map
 land() { adb shell settings put system accelerometer_rotation 0 < /dev/null; adb shell settings put system user_rotation 1 < /dev/null; sleep 5; }
 port() { adb shell settings put system user_rotation 0 < /dev/null; sleep 5; }
 land; shot L1_map; port
+# ricerca per categoria: elenco con distanze, etichette sulla mappa, "Cerca qui", chiusura
+tapText "Bar"; sleep 14
+shot P1_pois_list
+tapText "Vedi sulla mappa"; sleep 4
+shot P2_pois_map
+adb shell input swipe 540 1300 200 900 400 < /dev/null; sleep 3
+tapText "Cerca qui"; sleep 14
+shot P3_pois_here
+tapText "Elenco"; sleep 3
+shot P4_pois_list_again
+tapText "Chiudi ricerca"; sleep 3
+shot P5_pois_closed
+tapText "Benzina"; sleep 16
+shot F1_fuel_list
+tapText "Vedi sulla mappa"; sleep 4
+shot F2_fuel_map
+tapText "Elenco"; sleep 3
+tapText "Chiudi ricerca"; sleep 3
 # "dove sono": parla subito e una volta sola; un secondo tocco la ferma
 echo "POLTEST where tap $(date +%T)"; adb shell log -t POLAPP "where tap" < /dev/null
 deep "polaris://where"; sleep 1
