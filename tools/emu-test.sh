@@ -58,11 +58,17 @@ tapText "Vedi sulla mappa"; sleep 4
 shot F2_fuel_map
 tapText "Elenco"; sleep 3
 tapText "Chiudi ricerca"; sleep 3
+# prova breve (file tools/emu-quick presente): ci si ferma qui
+if [ -f tools/emu-quick ]; then
+  adb logcat -d > $OUT/logcat.txt
+  grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
+  exit 0
+fi
 # "dove sono": parla subito e una volta sola; un secondo tocco la ferma
 echo "POLTEST where tap $(date +%T)"; adb shell log -t POLAPP "where tap" < /dev/null
 deep "polaris://where"; sleep 1
 deep "polaris://where"; sleep 4
-deep "polaris://where"; sleep 120
+deep "polaris://where"; sleep 40
 adb logcat -d < /dev/null | grep "POLAPP.*where" | sed 's/^/POLTEST /'
 deep "polaris://nomaneuver"; sleep 1
 
