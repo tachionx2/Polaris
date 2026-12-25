@@ -272,6 +272,7 @@ fun PoisSheet(vm: MainVm) {
     val cat by vm.poiCategory.collectAsState()
     val list by vm.pois.collectAsState()
     val loading by vm.poiLoading.collectAsState()
+    val failed by vm.poiError.collectAsState()
     val nav by Core.nav.state.collectAsState()
     Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +292,13 @@ fun PoisSheet(vm: MainVm) {
                     if (nav.active) Text("🗺", fontSize = 18.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.showPlace(p) }.padding(10.dp))
                 }
             }
-            if (list.isEmpty() && !loading) item { Text(tr("Niente trovato qui. Sposta la mappa o allarga lo zoom.", "Nothing found here. Move or zoom out the map."), color = pal.textDim, modifier = Modifier.padding(16.dp)) }
+            if (failed && !loading) item {
+                Column {
+                    Text(tr("Il servizio di ricerca non risponde in questo momento.", "The search service isn't responding right now."), color = pal.textDim, modifier = Modifier.padding(12.dp))
+                    PrimaryBtn(tr("Riprova", "Retry"), Modifier.padding(horizontal = 12.dp)) { vm.retryPois() }
+                }
+            }
+            else if (list.isEmpty() && !loading) item { Text(tr("Niente trovato in questa zona. Sposta la mappa e usa \"Cerca qui\".", "Nothing found in this area. Move the map and use \"Search here\"."), color = pal.textDim, modifier = Modifier.padding(16.dp)) }
         }
         if (nav.active && list.isNotEmpty()) Text(tr("Tocca un luogo per aggiungerlo come tappa, 🗺 per vederlo prima sulla mappa.", "Tap a place to add it as a stop, 🗺 to see it on the map first."),
             color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))

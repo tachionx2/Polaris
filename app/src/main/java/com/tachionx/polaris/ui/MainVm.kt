@@ -311,6 +311,10 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     /** true quando la ricerca in corso è quella dei distributori con i prezzi (scheda carburante). */
     val poiFuel = MutableStateFlow(false)
+    /** L'ultima ricerca non è riuscita per colpa del servizio (non perché non c'è niente): nell'elenco compare "Riprova". */
+    val poiError = MutableStateFlow(false)
+    private var poiHere = false
+    fun retryPois() { poiCategory.value?.let { if (poiFuel.value) loadFuel(poiHere) else searchCategory(it, poiHere) } }
     private var poiJob: Job? = null
 
     /**
@@ -321,6 +325,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         poiCategory.value = cat
         poiFuel.value = false
         poiLoading.value = true
+        poiError.value = false; poiHere = here
         if (!here) sheet.value = Sheet.POIS
         poiJob?.cancel()
         poiJob = viewModelScope.launch {
@@ -339,10 +344,11 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
-                Core.toast(tr("Servizio non raggiungibile: riprova tra poco", "Service unavailable: try again shortly")); null
+                android.util.Log.i("POLAPP", "poi search failed: $e")
+                Core.toast(tr("Il servizio di ricerca non risponde: riprova tra poco", "The search service isn't responding: try again shortly")); null
             }
             poiLoading.value = false
-            if (res == null) return@launch
+            if (res == null) { poiError.value = true; return@launch }
             val ref = myLL ?: map?.center()
             pois.value = if (ref != null) res.sortedBy { Geo.dist(ref, it.ll) } else res
             map?.setPois(pois.value)
@@ -362,7 +368,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     /** Chiude la ricerca: via elenco e segnaposti, si torna alla mappa normale. */
     fun clearPois() {
         poiJob?.cancel(); poiLoading.value = false; stationsLoading.value = false
-        pois.value = emptyList(); poiCategory.value = null; poiFuel.value = false
+        pois.value = emptyList(); poiCategory.value = null; poiFuel.value = false; poiError.value = false
         stations.value = emptyList(); fuelFallback.value = emptyList()
         map?.setPois(emptyList())
     }

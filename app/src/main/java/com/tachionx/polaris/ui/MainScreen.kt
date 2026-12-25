@@ -250,6 +250,7 @@ fun MainScreen(vm: MainVm) {
     val poiList by vm.pois.collectAsState()
     val poiBusy by vm.poiLoading.collectAsState()
     val fuelBusy by vm.stationsLoading.collectAsState()
+    val poiErr by vm.poiError.collectAsState()
     WaypointEditorHost(vm)
     val pendingDests by vm.destinations.collectAsState()
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
@@ -328,11 +329,13 @@ fun MainScreen(vm: MainVm) {
                 // Ricerca per categoria attiva: resta visibile qui finché non la chiudi (elenco, "Cerca qui" sulla zona inquadrata, ✕)
                 poiCat?.takeIf { sheet == Sheet.NONE && (mode == Mode.MAP || mode == Mode.NAV) && trackPrev == null }?.let { pc ->
                     Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${pc.emoji} ${pc.label}" + if (poiBusy || fuelBusy) " …" else " · ${poiList.size}", color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        Text("${pc.emoji} ${pc.label}" + if (poiBusy || fuelBusy) " …" else if (poiErr) " · " + tr("riprova", "retry") else " · ${poiList.size}", color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).clickable { vm.reopenPois() }.padding(vertical = 10.dp))
                         Text(tr("Cerca qui", "Search here"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.searchPoisHere() }.padding(horizontal = 8.dp, vertical = 10.dp))
+                        if (poiErr) Text(tr("Riprova", "Retry"), color = pal.danger, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.retryPois() }.padding(horizontal = 8.dp, vertical = 10.dp)) else
                         Text(tr("Elenco", "List"), color = pal.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.reopenPois() }.padding(horizontal = 8.dp, vertical = 10.dp))
                         Icon(Icons.Filled.Close, tr("Chiudi ricerca", "Close search"), tint = pal.textDim,

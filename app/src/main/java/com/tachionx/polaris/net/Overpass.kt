@@ -19,7 +19,8 @@ object Overpass {
     private val SERVERS = listOf(
         "https://overpass-api.de/api/interpreter",
         "https://overpass.private.coffee/api/interpreter",
-        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        "https://lz4.overpass-api.de/api/interpreter",
+        "https://overpass.osm.jp/api/interpreter",
     )
 
     val categories = listOf(
@@ -54,23 +55,57 @@ object Overpass {
         PoiCategory("marina", "Porti", "Marinas", "⚓", """["leisure"~"^(marina|slipway)$"]"""),
     )
 
-    private suspend fun query(q: String): JSONObject {
-        var last: Exception? = null
-        for (s in SERVERS) {
-            try {
-                val o = JSONObject(Http.postForm(s, "data", q))
-                val n = o.optJSONArray("elements")?.length() ?: 0
-                val remark = o.optString("remark")
-                android.util.Log.i("POLAPP", "overpass ${s.substringAfter("//").substringBefore('/')} n=$n ${remark.take(80)}")
-                // risposta "vuota" con un errore dentro (server sovraccarico, tempo scaduto): non è "nessun risultato", si prova il server successivo
-                if (n == 0 && remark.isNotBlank()) { last = java.io.IOException("Overpass: " + remark.take(80)); continue }
-                return o
-            } catch (e: kotlinx.coroutines.CancellationException) {
+    // --- Uso corretto dei server pubblici ---
+    // Le richieste di fondo (autovelox, limiti, città vicina) passano una alla volta e, se i server non rispondono,
+    // si fermano per un po' invece di riprovare ogni secondo (cosa che li faceva rispondere "troppe richieste" anche alle ricerche dell'utente).
+    // Le ricerche chieste dall'utente (urgent) partono subito, saltano i server appena falliti e riprovano fino a 3 giri.
+    private val bgGate = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var bgBlockedUntil = 0L
+    @Volatile private var bgFails = 0
+    private val badUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private suspend fun query(q: String, urgent: Boolean = false): JSONObject {
+        if (urgent) return attempt(q, rounds = 3)
+        if (System.currentTimeMillis() < bgBlockedUntil) throw java.io.IOException("Overpass in pausa")
+        bgGate.lock()
+        try {
+            if (System.currentTimeMillis() < bgBlockedUntil) throw java.io.IOException("Overpass in pausa")
+            return try { attempt(q, rounds = 1).also { bgFails = 0 } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                bgFails = (bgFails + 1).coerceAtMost(5)
+                bgBlockedUntil = System.currentTimeMillis() + minOf(300_000L, 15_000L shl (bgFails - 1))
                 throw e
-            } catch (e: Exception) {
-                android.util.Log.i("POLAPP", "overpass ${s.substringAfter("//").substringBefore('/')} error $e")
-                last = e
             }
+        } finally { bgGate.unlock() }
+    }
+
+    private suspend fun attempt(q: String, rounds: Int): JSONObject {
+        var last: Exception? = null
+        for (r in 0 until rounds) {
+            val now = System.currentTimeMillis()
+            // prima i server che non hanno appena fallito; se sono tutti "in castigo" si provano comunque
+            val order = SERVERS.filter { (badUntil[it] ?: 0) <= now }.ifEmpty { SERVERS }
+            for (s in order) {
+                val host = s.substringAfter("//").substringBefore('/')
+                try {
+                    val o = JSONObject(Http.postForm(s, "data", q))
+                    val n = o.optJSONArray("elements")?.length() ?: 0
+                    val remark = o.optString("remark")
+                    android.util.Log.i("POLAPP", "overpass $host n=$n ${remark.take(80)}")
+                    // risposta "vuota" con un errore dentro (server sovraccarico, tempo scaduto): non è "nessun risultato"
+                    if (n == 0 && remark.isNotBlank()) { last = java.io.IOException("Overpass: " + remark.take(80)); badUntil[s] = System.currentTimeMillis() + 20_000; continue }
+                    badUntil.remove(s)
+                    return o
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.i("POLAPP", "overpass $host error ${e.toString().take(90)}")
+                    // troppe richieste / sovraccarico: pausa breve; errore di connessione o certificato: pausa lunga
+                    val http = e.message?.startsWith("HTTP") == true
+                    badUntil[s] = System.currentTimeMillis() + if (http) 12_000 else 180_000
+                    last = e
+                }
+            }
+            if (r < rounds - 1) kotlinx.coroutines.delay(1500L * (r + 1))
         }
         throw last ?: Exception("Overpass non raggiungibile")
     }
@@ -235,7 +270,7 @@ object Overpass {
             cat.filter, radiusM, center.lat, center.lon, cat.filter, radiusM, center.lat, center.lon
         )
         // se ne chiedono molti e si tengono i più vicini: prima il server ne dava 60 a caso, non i 60 più vicini
-        return parsePlaces(query(q), cat).sortedBy { Geo.dist(center, it.ll) }.take(80)
+        return parsePlaces(query(q, urgent = true), cat).sortedBy { Geo.dist(center, it.ll) }.take(80)
     }
 
     /** POI lungo il percorso: campiona il tracciato e interroga corridoi di ~1,5 km. */
@@ -254,7 +289,7 @@ object Overpass {
         }
         val around = sample.joinToString(",") { String.format(Locale.US, "%.5f,%.5f", it.lat, it.lon) }
         val q = "[out:json][timeout:30];(node${cat.filter}(around:1500,$around);way${cat.filter}(around:1500,$around););out center tags 80;"
-        return parsePlaces(query(q), cat)
+        return parsePlaces(query(q, urgent = true), cat)
     }
 
     private fun parsePlaces(o: JSONObject, cat: PoiCategory): List<Place> {
