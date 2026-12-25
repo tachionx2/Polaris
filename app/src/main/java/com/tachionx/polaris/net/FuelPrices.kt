@@ -139,8 +139,11 @@ object FuelPrices {
 
     private fun inItalyBox(c: LL) = c.lat in 35.4..47.2 && c.lon in 6.5..18.6
 
-    private suspend fun getJson(url: String): String = withContext(Dispatchers.IO) {
-        Http.quick.newCall(okhttp3.Request.Builder().url(url).header("Accept", "application/json").build()).execute().use { r ->
+    private suspend fun getJson(url: String, browser: Boolean = false): String = withContext(Dispatchers.IO) {
+        val rb = okhttp3.Request.Builder().url(url).header("Accept", "application/json")
+        // il server spagnolo rifiuta i client che non si presentano come un browser
+        if (browser) rb.header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36").header("Accept-Language", "es-ES,es;q=0.9")
+        Http.quick.newCall(rb.build()).execute().use { r ->
             if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
             r.body?.string() ?: ""
         }
@@ -190,8 +193,11 @@ object FuelPrices {
     private suspend fun spain(postcode: String?): List<FuelStation> {
         val prov = postcode?.trim()?.take(2)?.takeIf { it.length == 2 && it.all(Char::isDigit) } ?: return emptyList()
         esCache[prov]?.let { if (System.currentTimeMillis() - it.first < 3600_000L) return it.second }
-        val url = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/$prov"
-        val arr = org.json.JSONObject(getJson(url)).optJSONArray("ListaEESSPrecio") ?: return emptyList()
+        val path = "/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/$prov"
+        val text = try { getJson("https://sedeaplicaciones.minetur.gob.es$path", browser = true) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { getJson("https://energia.serviciosmin.gob.es$path", browser = true) }
+        val arr = org.json.JSONObject(text).optJSONArray("ListaEESSPrecio") ?: return emptyList()
         val out = ArrayList<FuelStation>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)

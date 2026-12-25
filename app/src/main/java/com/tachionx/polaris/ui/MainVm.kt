@@ -1699,7 +1699,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             val prices = HashMap<LL, String>()
             pois.value = if (st.isNotEmpty()) stations.value.map { s ->
                 Place(s.brand.ifBlank { s.name }, s.address, s.ll, "fuel").also { pl ->
-                    prices[pl.ll] = (s.priceFor(fuel)?.let { String.format(java.util.Locale.ITALY, "%.3f ", it) } ?: "") + s.brand.ifBlank { s.name }.take(10)
+                    prices[pl.ll] = (s.priceFor(fuel)?.let { String.format(java.util.Locale.ITALY, "%.3f ", it) } ?: "") + s.brand.take(10)
                 }
             } else fuelFallback.value
             map?.setPois(pois.value) { prices[it.ll] ?: it.name }
