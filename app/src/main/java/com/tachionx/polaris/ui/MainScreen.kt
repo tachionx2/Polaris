@@ -508,7 +508,8 @@ fun MainScreen(vm: MainVm) {
                         Text("+", color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Black,
                             modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 8.dp))
                     }
-                    RoundBtn(Icons.Filled.Info, tr("Dove sono", "Where am I"), size = bs, onLong = { vm.open(Sheet.DASH) }) { Core.speakWhereAmI(); vm.open(Sheet.DASH) }
+                    // apre solo la scheda: la voce parte esclusivamente dal tasto "Dimmi dove sono" dentro la scheda
+                    RoundBtn(Icons.Filled.Info, tr("Informazioni", "Info"), size = bs, onLong = { vm.open(Sheet.DASH) }) { vm.open(Sheet.DASH) }
                     if (mode == Mode.NAV) RoundBtn(Icons.Filled.Mic, tr("Aggiungi tappa a voce", "Add stop by voice"), size = bs) { dictateNav() }
                     if (mode == Mode.NAV) RoundBtn(if (p.voice) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff, tr("Voce", "Voice"), size = bs) {
                         vm.settings.update { it.copy(voice = !it.voice) }
