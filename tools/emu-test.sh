@@ -59,7 +59,7 @@ shot F2_fuel_map
 tapText "Elenco"; sleep 3
 tapText "Chiudi ricerca"; sleep 3
 # prezzi carburante all'estero (fonti ufficiali): Parigi, Madrid, Vienna, Amsterdam (nessuna fonte)
-for q in "lat=48.8566&lon=2.3522" "lat=40.4168&lon=-3.7038" "lat=48.2082&lon=16.3738" "lat=52.3702&lon=4.8952"; do deep "polaris://fueltest?$q"; sleep 12; done
+for q in "48.8566,2.3522" "40.4168,-3.7038" "48.2082,16.3738" "52.3702,4.8952"; do deep "polaris://fueltest?ll=$q"; sleep 14; done
 # prova breve (file tools/emu-quick presente): ci si ferma qui
 if [ -f tools/emu-quick ]; then
   adb logcat -d > $OUT/logcat.txt
