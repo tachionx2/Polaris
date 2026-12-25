@@ -58,8 +58,17 @@ object Overpass {
         var last: Exception? = null
         for (s in SERVERS) {
             try {
-                return JSONObject(Http.postForm(s, "data", q))
+                val o = JSONObject(Http.postForm(s, "data", q))
+                val n = o.optJSONArray("elements")?.length() ?: 0
+                val remark = o.optString("remark")
+                android.util.Log.i("POLAPP", "overpass ${s.substringAfter("//").substringBefore('/')} n=$n ${remark.take(80)}")
+                // risposta "vuota" con un errore dentro (server sovraccarico, tempo scaduto): non è "nessun risultato", si prova il server successivo
+                if (n == 0 && remark.isNotBlank()) { last = java.io.IOException("Overpass: " + remark.take(80)); continue }
+                return o
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
+                android.util.Log.i("POLAPP", "overpass ${s.substringAfter("//").substringBefore('/')} error $e")
                 last = e
             }
         }

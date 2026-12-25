@@ -279,6 +279,10 @@ fun PoisSheet(vm: MainVm) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
         Text(if (nav.active) tr("Lungo il percorso (prossimi 60 km), distanze da te", "Along the route (next 60 km), distances from you") else tr("Dal più vicino a te · con \"Cerca qui\" sulla mappa cerchi in un'altra zona", "Nearest first · use \"Search here\" on the map for another area"), color = pal.textDim, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryBtn(tr("Chiudi ricerca", "Close search"), Modifier.weight(1f)) { vm.clearPois(); vm.close() }
+            PrimaryBtn(tr("Vedi sulla mappa", "Show on map"), Modifier.weight(1f)) { vm.close() }
+        }
         LazyColumn(Modifier.heightIn(max = 480.dp).padding(top = 6.dp)) {
             items(list) { p ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,10 +295,6 @@ fun PoisSheet(vm: MainVm) {
         }
         if (nav.active && list.isNotEmpty()) Text(tr("Tocca un luogo per aggiungerlo come tappa, 🗺 per vederlo prima sulla mappa.", "Tap a place to add it as a stop, 🗺 to see it on the map first."),
             color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SecondaryBtn(tr("Chiudi ricerca", "Close search"), Modifier.weight(1f)) { vm.clearPois(); vm.close() }
-            PrimaryBtn(tr("Vedi sulla mappa", "Show on map"), Modifier.weight(1f)) { vm.close() }
-        }
     }
 }
 

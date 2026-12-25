@@ -258,9 +258,18 @@ fun FuelSheet(vm: MainVm) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Fuel.entries.filter { it != Fuel.ELETTRICO }.forEach { f -> Pill(f.label, selected = p.fuel == f) { vm.settings.update { it.copy(fuel = f) }; vm.loadFuel() } }
         }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryBtn(tr("Chiudi ricerca", "Close search"), Modifier.weight(1f)) { vm.clearPois(); vm.close() }
+            PrimaryBtn(tr("Vedi sulla mappa", "Show on map"), Modifier.weight(1f)) { vm.close() }
+        }
+        var byDist by remember { mutableStateOf(false) }
+        if (st.size > 1) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(tr("Più economici", "Cheapest"), selected = !byDist) { byDist = false }
+            Pill(tr("Più vicini", "Nearest"), selected = byDist) { byDist = true }
+        }
         if (loading && st.isEmpty()) Text(tr("Scarico i prezzi ufficiali del giorno (MIMIT)…", "Downloading today's official prices (MIMIT)…"), color = pal.textDim, fontSize = 12.sp)
         LazyColumn(Modifier.heightIn(max = 460.dp)) {
-            items(st) { s ->
+            items(if (byDist) st.sortedBy { it.distanceM } else st) { s ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { vm.showPlace(Place(s.name, s.address, s.ll, "fuel")) }.padding(vertical = 9.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -278,10 +287,6 @@ fun FuelSheet(vm: MainVm) {
                 item { Text(tr("Prezzi disponibili solo in Italia. Distributori OSM nella zona:", "Prices available only in Italy. OSM stations nearby:"), color = pal.textDim, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp)) }
                 items(fb) { pl -> PlaceRow(pl, vm.myLL) { vm.showPlace(pl) } }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SecondaryBtn(tr("Chiudi ricerca", "Close search"), Modifier.weight(1f)) { vm.clearPois(); vm.close() }
-            PrimaryBtn(tr("Vedi sulla mappa", "Show on map"), Modifier.weight(1f)) { vm.close() }
         }
         if (st.isNotEmpty()) Text(tr("Prezzi self-service comunicati al MIMIT (Osservaprezzi carburanti)", "Self-service prices reported to MIMIT (Italy)"), color = pal.textDim, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
     }
