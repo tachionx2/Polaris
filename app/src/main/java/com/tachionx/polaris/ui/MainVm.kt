@@ -1704,6 +1704,11 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             } else fuelFallback.value
             map?.setPois(pois.value) { prices[it.ll] ?: it.name }
             stationsLoading.value = false
+            // inquadra te e i distributori più vicini, così chiudendo l'elenco si vedono subito sulla mappa
+            if (!here && pois.value.isNotEmpty()) {
+                val ref = me ?: c
+                map?.fit(pois.value.sortedBy { Geo.dist(ref, it.ll) }.take(8).map { it.ll } + ref, bottomPx = 600)
+            }
             if (pois.value.isEmpty()) Core.toast(tr("Nessun distributore trovato in questa zona", "No fuel stations found in this area"))
         }
     }

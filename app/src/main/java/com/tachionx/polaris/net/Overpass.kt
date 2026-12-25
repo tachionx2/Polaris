@@ -19,8 +19,6 @@ object Overpass {
     private val SERVERS = listOf(
         "https://overpass-api.de/api/interpreter",
         "https://overpass.private.coffee/api/interpreter",
-        "https://lz4.overpass-api.de/api/interpreter",
-        "https://overpass.osm.jp/api/interpreter",
     )
 
     val categories = listOf(
@@ -75,7 +73,11 @@ object Overpass {
                 bgBlockedUntil = System.currentTimeMillis() + minOf(300_000L, 15_000L shl (bgFails - 1))
                 throw e
             }
-        } finally { bgGate.unlock() }
+        } finally {
+            // respiro tra una richiesta di fondo e l'altra: lascia sempre spazio alle ricerche dell'utente
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { kotlinx.coroutines.delay(1200) }
+            bgGate.unlock()
+        }
     }
 
     private suspend fun attempt(q: String, rounds: Int): JSONObject {
