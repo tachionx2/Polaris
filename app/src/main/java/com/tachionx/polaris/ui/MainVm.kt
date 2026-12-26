@@ -343,8 +343,15 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     /** Dalla barra di ricerca: categoria riconosciuta nel testo ("officine", "gas station"…), come toccare una delle categorie pronte. */
     fun searchTyped(cat: PoiCategory) {
+        searchJob?.cancel()
         query.value = ""; results.value = emptyList()
-        if (cat.id == "fuel") loadFuel() else searchCategory(cat)
+        // si chiude prima la scheda di ricerca (con la tastiera) e poi si apre l'elenco in una scheda nuova:
+        // passando direttamente dall'una all'altra, a volte l'elenco restava nascosto
+        sheet.value = Sheet.NONE
+        viewModelScope.launch {
+            delay(300)
+            if (cat.id == "fuel") loadFuel() else searchCategory(cat)
+        }
     }
 
     fun searchCategory(cat: PoiCategory, here: Boolean = false) {
