@@ -1,0 +1,3 @@
+text="Mappe offline"
+text="&#129517; Strade e luoghi per l'uso offline… 0%"
+text="&#129517; Percorsi e ricerca offline pronti · strade principali e urbane"

@@ -1,0 +1,150 @@
+909:12-26 11:29:01.527  3705  3705 I POLAPP  : mode=MAP
+1961:12-26 11:29:04.294  3705  3705 I POLAPP  : overpass overpass-api.de error java.net.ConnectException: Failed to connect to overpass-api.de/2a01:4f8:261:3c4f::2:443
+2253:12-26 11:29:05.225  3705  3705 I POLAPP  : overpass overpass.private.coffee error java.io.IOException: HTTP 504
+4139:12-26 11:29:16.695  3795  4114 E MendelPackageState: Caused by: chh: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+4650:12-26 11:29:18.400  1761  1826 D StrictMode: Caused by: java.lang.Throwable: Explicit termination method 'close' not called
+5001:12-26 11:29:20.145  4240  4265 E AwarenessRouterSyncMgr: Caused by: java.lang.IllegalStateException: Account associated with identity was null
+5220:12-26 11:29:21.954  4240  4430 W YouTubeMusic: Caused by: sgv: Precondition check failed.
+5228:12-26 11:29:21.954  4240  4430 W YouTubeMusic: Caused by: byd
+5453:12-26 11:29:23.339  2924  2938 E MendelPackageState: Caused by: agwa: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+5507:12-26 11:29:23.345  2924  4082 E AndroidFutures: Caused by: agwa: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+5530:12-26 11:29:23.351  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+5585:12-26 11:29:23.372  2924  4082 E AndroidFutures: Caused by: agwa: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+5642:12-26 11:29:23.536  3795  4114 E MendelPackageState: Caused by: chh: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+5694:12-26 11:29:23.552  3795  4114 E MendelPackageState: Caused by: chh: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+5746:12-26 11:29:23.557  3795  4114 E AndroidFutures: Caused by: chh: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+5798:12-26 11:29:23.558  3795  4114 E AndroidFutures: Caused by: chh: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+5929:12-26 11:29:23.686  3795  4114 E MendelPackageState: Caused by: chh: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6041:12-26 11:29:23.704  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6255:12-26 11:29:23.860  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6324:12-26 11:29:23.939  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6350:12-26 11:29:23.966  4240  4430 W YouTubeMusic: Caused by: sgv: Precondition check failed.
+6358:12-26 11:29:23.966  4240  4430 W YouTubeMusic: Caused by: byd
+6452:12-26 11:29:23.982  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6505:12-26 11:29:23.985  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6636:12-26 11:29:24.046  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6690:12-26 11:29:24.050  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6779:12-26 11:29:24.067  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6871:12-26 11:29:24.088  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+6955:12-26 11:29:24.096  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7007:12-26 11:29:24.106  1758  2564 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7031:12-26 11:29:24.106  1758  2564 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7055:12-26 11:29:24.106  1758  2564 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7094:12-26 11:29:24.107  1758  2564 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7131:12-26 11:29:24.107  1758  2129 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7155:12-26 11:29:24.109  1758  2564 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7179:12-26 11:29:24.109  1758  2564 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7203:12-26 11:29:24.109  1758  2564 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7227:12-26 11:29:24.110  1758  2564 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7251:12-26 11:29:24.110  1758  2564 E A       : Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7316:12-26 11:29:24.150  1758  2564 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7408:12-26 11:29:24.179  1758  4551 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7460:12-26 11:29:24.189  1758  4551 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7513:12-26 11:29:24.192  1758  4551 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7565:12-26 11:29:24.193  1758  4551 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7621:12-26 11:29:24.198  1758  4551 E MendelPackageState: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7962:12-26 11:29:24.310  1758  2100 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+7986:12-26 11:29:24.310  1758  2100 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+8010:12-26 11:29:24.310  1758  2100 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+8034:12-26 11:29:24.310  1758  2100 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+8058:12-26 11:29:24.310  1758  2100 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+8082:12-26 11:29:24.310  1758  2100 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+8106:12-26 11:29:24.310  1758  2100 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+8130:12-26 11:29:24.310  1758  2100 E com.google.common.w.a.k: Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+8155:12-26 11:29:24.312  1758  2100 E A       : Caused by: com.google.android.gms.common.api.n: 29500: Empty (package not registered?) or malformed snapshot token for null: 
+8253:12-26 11:29:24.917  3705  3705 I POLAPP  : overpass overpass.private.coffee error java.io.IOException: HTTP 504
+8565:12-26 11:29:25.902  1758  1758 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.p: errorCode: 65586, engine: 2
+8567:12-26 11:29:25.902  1758  1758 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.l: errorCode: 401, engine: 2
+8633:12-26 11:29:27.006  4240  4430 W YouTubeMusic: Caused by: sgv: Precondition check failed.
+8641:12-26 11:29:27.006  4240  4430 W YouTubeMusic: Caused by: byd
+9008:12-26 11:29:29.717   506  1383 E RecoverySnapshotStorage: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+9017:12-26 11:29:29.721   189   189 E keystore2: Caused by:
+9039:12-26 11:29:29.722  1195  4184 W RecoverableKeyStoreGms: Caused by: android.os.ServiceSpecificException: Failed to import secret key. (code 22)
+9963:12-26 11:29:34.394  5160  5160 I POLTEST : SHOT 01_map
+10053:12-26 11:29:35.228  4904  5141 W YouTube : Caused by: ylz: Precondition check failed.
+10061:12-26 11:29:35.228  4904  5141 W YouTube : Caused by: bsk
+10342:12-26 11:29:36.415  4904  5141 W YouTube : Caused by: ylz: Precondition check failed.
+10350:12-26 11:29:36.415  4904  5141 W YouTube : Caused by: bsk
+10772:12-26 11:29:38.376   506  2210 E RecoverySnapshotStorage: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+10781:12-26 11:29:38.384   189   189 E keystore2: Caused by:
+10808:12-26 11:29:38.387  1195  4177 W RecoverableKeyStoreGms: Caused by: android.os.ServiceSpecificException: Failed to import secret key. (code 22)
+10948:12-26 11:29:38.916   506   618 E RecoverySnapshotStorage: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+10957:12-26 11:29:38.923   189   189 E keystore2: Caused by:
+10978:12-26 11:29:38.923  1195  4177 W RecoverableKeyStoreGms: Caused by: android.os.ServiceSpecificException: Failed to import secret key. (code 22)
+11121:12-26 11:29:39.719  4919  4932 W SliceDataConverter: Caused by: java.lang.reflect.InvocationTargetException
+11126:12-26 11:29:39.719  4919  4932 W SliceDataConverter: Caused by: java.lang.NullPointerException: Attempt to read from field 'android.os.MessageQueue android.os.Looper.mQueue' on a null object reference
+11241:12-26 11:29:40.055  4904  5141 W YouTube : Caused by: ylz: Precondition check failed.
+11249:12-26 11:29:40.055  4904  5141 W YouTube : Caused by: bsk
+11786:12-26 11:29:44.205  5432  5432 I POLTEST : SHOT L1_map
+11887:12-26 11:29:44.382  1758  1758 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.p: errorCode: 65586, engine: 2
+11889:12-26 11:29:44.382  1758  1758 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.l: errorCode: 401, engine: 2
+12065:12-26 11:29:44.810  5435  5493 E AwarenessRouterSyncMgr: Caused by: java.lang.IllegalStateException: Account associated with identity was null
+12347:12-26 11:29:46.165  4904  5141 W YouTube : Caused by: ylz: Precondition check failed.
+12355:12-26 11:29:46.165  4904  5141 W YouTube : Caused by: bsk
+12781:12-26 11:29:48.245  5435  5695 W YouTubeMusic: Caused by: sgv: Precondition check failed.
+12789:12-26 11:29:48.245  5435  5695 W YouTubeMusic: Caused by: byd
+13259:12-26 11:29:49.990  5435  5695 W YouTubeMusic: Caused by: sgv: Precondition check failed.
+13267:12-26 11:29:49.990  5435  5695 W YouTubeMusic: Caused by: byd
+15097:12-26 11:29:53.847  5435  5695 W YouTubeMusic: Caused by: sgv: Precondition check failed.
+15105:12-26 11:29:53.847  5435  5695 W YouTubeMusic: Caused by: byd
+15179:12-26 11:29:54.282  4904  5141 W YouTube : Caused by: ylz: Precondition check failed.
+15187:12-26 11:29:54.282  4904  5141 W YouTube : Caused by: bsk
+15220:12-26 11:29:54.293  5215  5275 W PhenotypeFlagCommitter: Caused by: com.google.android.gms.common.api.ApiException: 29501: Stale snapshot for com.google.android.calendar(change count changed - expected 2  but was 1)
+15582:12-26 11:29:57.098  5919  5919 I POLTEST : TAP 907 ok
+15825:12-26 11:29:59.488  1087  5428 W PhenotypeFlagCommitter: Caused by: yzt: 29501: Stale snapshot for com.google.android.gms(change count changed - expected 5  but was 4)
+15936:12-26 11:29:59.891  5435  5695 W YouTubeMusic: Caused by: sgv: Precondition check failed.
+15944:12-26 11:29:59.891  5435  5695 W YouTubeMusic: Caused by: byd
+22407:12-26 11:30:05.957  3705  3705 I POLAPP  : overpass overpass.private.coffee error java.io.IOException: HTTP 504
+23938:12-26 11:30:08.830  3705  3705 I POLAPP  : overpass overpass.private.coffee n=400 
+24381:12-26 11:30:10.480  6210  6377 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+24414:12-26 11:30:10.510  6210  6377 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+24534:12-26 11:30:11.461  6210  6383 I SemanticLocation: Caused by: android.system.ErrnoException: open failed: ENOENT (No such file or directory)
+24593:12-26 11:30:11.957  5435  5695 W YouTubeMusic: Caused by: sgv: Precondition check failed.
+24601:12-26 11:30:11.957  5435  5695 W YouTubeMusic: Caused by: byd
+24769:12-26 11:30:13.730  6478  6478 I POLTEST : SHOT P1_pois_list
+24917:12-26 11:30:15.182  1758  1758 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.p: errorCode: 65586, engine: 2
+24919:12-26 11:30:15.182  1758  1758 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.l: errorCode: 401, engine: 2
+25840:12-26 11:30:19.453  6525  6582 E FirebaseCrash: Caused by: oth: No acceptable module found. Local version is 0 and remote version is 0.
+26387:12-26 11:30:20.651  6639  6639 I POLTEST : TAP 631 ok
+27619:12-26 11:30:26.042  1758  2136 E cr_CronetUrlRequestContext: Caused by: java.util.concurrent.TimeoutException
+27641:12-26 11:30:26.044  1758  2135 E cr_CronetUrlRequestContext: Caused by: java.util.concurrent.TimeoutException
+27963:12-26 11:30:27.269  6753  6753 I POLTEST : SHOT P2_pois_map
+29704:12-26 11:30:36.190  5435  5695 W YouTubeMusic: Caused by: sgv: Precondition check failed.
+29712:12-26 11:30:36.190  5435  5695 W YouTubeMusic: Caused by: byd
+30425:12-26 11:30:37.485  6970  6970 I POLTEST : TAP 559 ok
+30515:12-26 11:30:37.652  3705  3705 I POLAPP  : overpass overpass.private.coffee error java.io.IOException: HTTP 504
+32689:12-26 11:30:40.518  3705  3705 I POLAPP  : overpass overpass-api.de error java.net.ConnectException: Failed to connect to overpass-api.de/2a01:4f8:261:3c4f::2:443
+33043:12-26 11:30:40.700  3705  3705 I POLAPP  : overpass overpass.private.coffee error java.io.IOException: HTTP 504
+37450:12-26 11:30:44.050  3705  3705 I POLAPP  : overpass overpass-api.de error java.net.ConnectException: Failed to connect to overpass-api.de/2a01:4f8:261:3c4f::2:443
+37466:12-26 11:30:44.455  1758  2135 E cr_CronetUrlRequestContext: Caused by: java.util.concurrent.TimeoutException
+37488:12-26 11:30:44.455  1758  2136 E cr_CronetUrlRequestContext: Caused by: java.util.concurrent.TimeoutException
+37513:12-26 11:30:45.440  3705  3705 I POLAPP  : overpass overpass.private.coffee n=356 
+37705:12-26 11:30:53.557  7036  7036 I POLTEST : SHOT P3_pois_here
+37937:12-26 11:30:59.204  7085  7085 I POLTEST : TAP 766 ok
+38091:12-26 11:31:04.367  7108  7108 I POLTEST : SHOT P4_pois_list_again
+38222:12-26 11:31:07.966  3705  3705 I POLAPP  : overpass overpass.private.coffee error java.io.IOException: HTTP 504
+38319:12-26 11:31:10.040  7155  7155 I POLTEST : TAP 169 ok
+38464:12-26 11:31:15.068  7181  7181 I POLTEST : SHOT P5_pois_closed
+38480:12-26 11:31:15.241  1758  2135 E cr_CronetUrlRequestContext: Caused by: java.util.concurrent.TimeoutException
+38505:12-26 11:31:15.241  1758  2136 E cr_CronetUrlRequestContext: Caused by: java.util.concurrent.TimeoutException
+38748:12-26 11:31:20.936  7229  7229 I POLTEST : TAP 590 ok
+38920:12-26 11:31:34.985  1758  1758 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.p: errorCode: 65586, engine: 2
+38922:12-26 11:31:34.985  1758  1758 E A       : Caused by: com.google.android.apps.gsa.shared.speech.a.l: errorCode: 401, engine: 2
+39236:12-26 11:31:39.283  7323  7323 I POLTEST : SHOT F1_fuel_list
+39455:12-26 11:31:45.024  7371  7371 I POLTEST : TAP 631 ok
+39594:12-26 11:31:51.101  7394  7394 I POLTEST : SHOT F2_fuel_map
+39602:12-26 11:31:51.995  3705  3705 I POLAPP  : fuel cc=it n=0
+39625:12-26 11:31:52.823  3705  3705 I POLAPP  : overpass overpass.private.coffee n=228 
+39842:12-26 11:31:57.022  7449  7449 I POLTEST : TAP 766 ok
+40067:12-26 11:32:04.446  7494  7494 I POLTEST : TAP 169 ok
+41021:12-26 11:32:19.251  7568  7568 I POLTEST : SHOT T1_typed_category
+41255:12-26 11:32:24.700  7615  7615 I POLTEST : TAP 187 ok
+41279:12-26 11:32:25.549  3705  3705 I POLAPP  : overpass overpass.private.coffee error java.io.IOException: HTTP 504
+41309:12-26 11:32:27.421  3705  3705 I POLAPP  : overpass overpass-api.de error java.net.ConnectException: Failed to connect to overpass-api.de/2a01:4f8:261:3c4f::2:443
+41311:12-26 11:32:27.609  3705  3705 I POLAPP  : overpass overpass.private.coffee error java.io.IOException: HTTP 504
+41361:12-26 11:32:30.970  3705  3705 I POLAPP  : overpass overpass-api.de error java.net.ConnectException: Failed to connect to overpass-api.de/2a01:4f8:261:3c4f::2:443
+41405:12-26 11:32:35.013  1758  2136 E cr_CronetUrlRequestContext: Caused by: java.util.concurrent.TimeoutException
+41431:12-26 11:32:35.119  1758  2135 E cr_CronetUrlRequestContext: Caused by: java.util.concurrent.TimeoutException
+41567:12-26 11:32:40.976  7643  7643 I POLTEST : SHOT T2_typed_list
+41606:12-26 11:32:42.648  3705  3705 I POLAPP  : overpass overpass.private.coffee n=25 
+41784:12-26 11:32:46.509  7690  7690 I POLTEST : TAP 631 ok
