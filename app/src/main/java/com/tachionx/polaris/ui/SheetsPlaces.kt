@@ -180,7 +180,7 @@ fun SearchSheet(vm: MainVm) {
         if (q.length >= 2) {
             LazyColumn(Modifier.heightIn(max = 520.dp).padding(top = 8.dp)) {
                 // Categoria scritta a parole ("officine", "panettiere", "gas station"…): stessa ricerca delle categorie pronte
-                val typedCat = remember(q) { if (target == SearchFor.DEST) com.tachionx.polaris.net.PoiDictionary.match(q) else null }
+                val typedCat = if (target == SearchFor.DEST) com.tachionx.polaris.net.PoiDictionary.match(q) else null
                 if (typedCat != null) item {
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(pal.accent.copy(alpha = 0.13f))
                         .clickable { vm.searchTyped(typedCat) }.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
