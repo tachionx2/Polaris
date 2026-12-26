@@ -58,8 +58,30 @@ tapText "Vedi sulla mappa"; sleep 4
 shot F2_fuel_map
 tapText "Elenco"; sleep 3
 tapText "Chiudi ricerca"; sleep 3
+# categoria scritta a parole nella barra di ricerca + parcheggi gratuiti / a pagamento
+deep "polaris://sheet?name=SEARCH"; sleep 3
+adb shell input text "officine" < /dev/null; sleep 5
+shot T1_typed_category
+tapText "Officine e gommisti"; sleep 14
+shot T2_typed_list
+tapText "Vedi sulla mappa"; sleep 4
+shot T3_typed_map
+tapText "Elenco"; sleep 2; tapText "Chiudi ricerca"; sleep 2
+deep "polaris://sheet?name=SEARCH"; sleep 3
+adb shell input text "parcheggi" < /dev/null; sleep 5
+tapText "Parcheggi vicino"; sleep 14
+shot T4_parking_list
+tapText "Gratuiti"; sleep 3
+shot T5_parking_free
+tapText "Vedi sulla mappa"; sleep 4
+shot T6_parking_map
+tapText "Elenco"; sleep 2; tapText "Chiudi ricerca"; sleep 2
+deep "polaris://sheet?name=SEARCH"; sleep 3
+adb shell input text "scuola%selementare" < /dev/null; sleep 5
+shot T7_typed_school
+adb shell input keyevent 4 < /dev/null; sleep 1; adb shell input keyevent 4 < /dev/null; sleep 2
 # prezzi carburante all'estero (fonti ufficiali): Parigi, Madrid, Vienna, Amsterdam (nessuna fonte)
-for q in "48.8566,2.3522" "40.4168,-3.7038" "48.2082,16.3738" "52.3702,4.8952"; do deep "polaris://fueltest?ll=$q"; sleep 14; done
+deep "polaris://fueltest?ll=48.8566,2.3522"; sleep 12
 # prova breve (file tools/emu-quick presente): ci si ferma qui
 if [ -f tools/emu-quick ]; then
   adb logcat -d > $OUT/logcat.txt

@@ -321,7 +321,34 @@ class MainVm(app: Application) : AndroidViewModel(app) {
      * Ricerca per categoria. Di norma attorno a te (o lungo il percorso in navigazione);
      * con [here] = true nella zona di mappa inquadrata ("Cerca qui"), senza spostare la mappa.
      */
+    /** Parcheggi: "all", "free" (gratuiti) o "paid" (a pagamento). */
+    val parkFilter = MutableStateFlow("all")
+    private var poisAll: List<Place> = emptyList()
+
+    fun setParkFilter(f: String) { parkFilter.value = f; applyPois() }
+
+    /** Mostra elenco e mappa secondo il filtro; per i parcheggi l'etichetta dice subito se è gratis o a pagamento. */
+    private fun applyPois() {
+        val parking = poiCategory.value?.id == "parking"
+        val f = parkFilter.value
+        pois.value = if (!parking || f == "all") poisAll else poisAll.filter { p ->
+            val fee = Overpass.parkingFee(p.tags)
+            if (f == "free") fee == "free" else fee == "paid" || fee == "paid?"
+        }
+        if (parking) map?.setPois(pois.value) { p ->
+            val n = p.name.takeIf { it != poiCategory.value?.label }?.let { " $it" } ?: ""
+            when (Overpass.parkingFee(p.tags)) { "free" -> tr("GRATIS", "FREE") + n; "paid", "paid?" -> "€$n"; else -> "P$n" }
+        } else map?.setPois(pois.value)
+    }
+
+    /** Dalla barra di ricerca: categoria riconosciuta nel testo ("officine", "gas station"…), come toccare una delle categorie pronte. */
+    fun searchTyped(cat: PoiCategory) {
+        query.value = ""; results.value = emptyList()
+        if (cat.id == "fuel") loadFuel() else searchCategory(cat)
+    }
+
     fun searchCategory(cat: PoiCategory, here: Boolean = false) {
+        if (poiCategory.value?.id != cat.id) parkFilter.value = "all"
         poiCategory.value = cat
         poiFuel.value = false
         poiLoading.value = true
@@ -350,8 +377,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             poiLoading.value = false
             if (res == null) { poiError.value = true; return@launch }
             val ref = myLL ?: map?.center()
-            pois.value = if (ref != null) res.sortedBy { Geo.dist(ref, it.ll) } else res
-            map?.setPois(pois.value)
+            poisAll = if (ref != null) res.sortedBy { Geo.dist(ref, it.ll) } else res
+            applyPois()
             if (pois.value.isEmpty()) Core.toast(tr("Niente trovato in questa zona", "Nothing found in this area"))
             else if (!nav.active && !here) map?.fit(pois.value.take(25).map { it.ll } + listOfNotNull(myLL), bottomPx = 600)
         }
@@ -368,7 +395,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     /** Chiude la ricerca: via elenco e segnaposti, si torna alla mappa normale. */
     fun clearPois() {
         poiJob?.cancel(); poiLoading.value = false; stationsLoading.value = false
-        pois.value = emptyList(); poiCategory.value = null; poiFuel.value = false; poiError.value = false
+        pois.value = emptyList(); poisAll = emptyList(); poiCategory.value = null; poiFuel.value = false; poiError.value = false
         stations.value = emptyList(); fuelFallback.value = emptyList()
         map?.setPois(emptyList())
     }
@@ -1759,7 +1786,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     /** Mostra il veicolo sulla mappa insieme alla tua posizione, senza avviare la navigazione. */
     fun showParking() {
         val p = parkingSpot.value ?: run { Core.toast(tr("Nessun parcheggio salvato", "No parking saved")); return }
-        selected.value = Place(tr("Il mio veicolo", "My vehicle"), "", p, "parking")
+        selected.value = Place(tr("Il mio veicolo", "My vehicle"), "", p, "myparking")
         sheet.value = Sheet.PLACE
         followUser.value = false
         val me = myLL

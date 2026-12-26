@@ -266,11 +266,7 @@ object Overpass {
     // ---------------- PUNTI DI INTERESSE ----------------
 
     suspend fun poisAround(center: LL, cat: PoiCategory, radiusM: Int = 5000): List<Place> {
-        val q = String.format(
-            Locale.US,
-            "[out:json][timeout:25];(node%s(around:%d,%.6f,%.6f);way%s(around:%d,%.6f,%.6f););out center tags 400;",
-            cat.filter, radiusM, center.lat, center.lon, cat.filter, radiusM, center.lat, center.lon
-        )
+        val q = "[out:json][timeout:25];(" + statements(cat.filter, String.format(Locale.US, "around:%d,%.6f,%.6f", radiusM, center.lat, center.lon)) + ");out center tags 400;"
         // se ne chiedono molti e si tengono i più vicini: prima il server ne dava 60 a caso, non i 60 più vicini
         return parsePlaces(query(q, urgent = true), cat).sortedBy { Geo.dist(center, it.ll) }.take(80)
     }
@@ -290,8 +286,22 @@ object Overpass {
             lastP = points[i]
         }
         val around = sample.joinToString(",") { String.format(Locale.US, "%.5f,%.5f", it.lat, it.lon) }
-        val q = "[out:json][timeout:30];(node${cat.filter}(around:1500,$around);way${cat.filter}(around:1500,$around););out center tags 80;"
+        val q = "[out:json][timeout:30];(" + statements(cat.filter, "around:1500,$around") + ");out center tags 80;"
         return parsePlaces(query(q, urgent = true), cat)
+    }
+
+    /** Un filtro può avere più alternative separate da " || ": ognuna diventa una coppia nodo/area nella richiesta. */
+    private fun statements(filter: String, area: String): String =
+        filter.split(" || ").map { it.trim() }.filter { it.isNotEmpty() }.joinToString("") { f -> "node$f($area);way$f($area);" }
+
+    /** Parcheggio gratuito ("free"), a pagamento ("paid") o non indicato (null), dai dati OpenStreetMap. */
+    fun parkingFee(tags: Map<String, String>): String? {
+        val fee = tags["fee"]?.lowercase()?.trim()
+        return when {
+            fee == null -> if (tags["parking"] == "multi-storey" || tags["parking"] == "underground") "paid?" else null
+            fee == "no" || fee == "free" -> "free"
+            else -> "paid"   // yes, importi, fasce orarie ("Mo-Sa 08:00-20:00"): a pagamento almeno in certi orari
+        }
     }
 
     private fun parsePlaces(o: JSONObject, cat: PoiCategory): List<Place> {
@@ -304,8 +314,24 @@ object Overpass {
             val t = e.optJSONObject("tags") ?: JSONObject()
             val tags = HashMap<String, String>()
             t.keys().forEach { key -> tags[key] = t.optString(key) }
+            val isParking = tags["amenity"] == "parking"
+            // parcheggi privati o riservati: non servono a chi cerca dove lasciare l'auto
+            if (isParking && tags["access"] in listOf("private", "no", "permit", "residents", "delivery")) continue
             val name = tags["name"] ?: tags["brand"] ?: tags["operator"] ?: cat.label
+            val fee = if (isParking) parkingFee(tags) else null
             val detail = listOfNotNull(
+                if (!isParking) null else when (fee) {
+                    "free" -> com.tachionx.polaris.data.tr("🟢 Gratuito", "🟢 Free")
+                    "paid" -> com.tachionx.polaris.data.tr("💶 A pagamento", "💶 Paid") + (tags["fee"]?.takeIf { it.length > 3 && it != "yes" }?.let { " ($it)" } ?: "")
+                    "paid?" -> com.tachionx.polaris.data.tr("💶 Probabilmente a pagamento", "💶 Probably paid")
+                    else -> com.tachionx.polaris.data.tr("❔ Tariffa non indicata", "❔ Fee not stated")
+                },
+                if (!isParking) null else listOfNotNull(
+                    if (tags["access"] == "customers") com.tachionx.polaris.data.tr("solo clienti", "customers only") else null,
+                    when (tags["parking"]) { "underground" -> com.tachionx.polaris.data.tr("interrato", "underground"); "multi-storey" -> com.tachionx.polaris.data.tr("multipiano", "multi-storey"); else -> null },
+                    tags["capacity"]?.toIntOrNull()?.let { com.tachionx.polaris.data.tr("$it posti", "$it spaces") },
+                    tags["maxstay"]?.let { com.tachionx.polaris.data.tr("sosta max $it", "max stay $it") },
+                ).joinToString(", ").ifBlank { null },
                 tags["stars"]?.toIntOrNull()?.takeIf { it in 1..5 }?.let { "★".repeat(it) },
                 tags["cuisine"]?.replace(';', ',')?.replace('_', ' ')?.take(28),
                 listOfNotNull(tags["addr:street"], tags["addr:housenumber"]).joinToString(" ").ifBlank { null },

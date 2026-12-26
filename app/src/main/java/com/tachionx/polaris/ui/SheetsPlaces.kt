@@ -179,10 +179,31 @@ fun SearchSheet(vm: MainVm) {
         }
         if (q.length >= 2) {
             LazyColumn(Modifier.heightIn(max = 520.dp).padding(top = 8.dp)) {
+                // Categoria scritta a parole ("officine", "panettiere", "gas station"…): stessa ricerca delle categorie pronte
+                val typedCat = remember(q) { if (target == SearchFor.DEST) com.tachionx.polaris.net.PoiDictionary.match(q) else null }
+                if (typedCat != null) item {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(pal.accent.copy(alpha = 0.13f))
+                        .clickable { vm.searchTyped(typedCat) }.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(typedCat.emoji, fontSize = 20.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(typedCat.label + tr(" vicino a te", " near you"), color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(tr("Elenco con distanze e luoghi sulla mappa", "List with distances and places on the map"), color = pal.textDim, fontSize = 12.sp)
+                        }
+                        Text("›", color = pal.accent, fontSize = 22.sp)
+                    }
+                }
                 val myHits = com.tachionx.polaris.data.MyPlaces.match(q)
                 items(myHits) { m -> PlaceRow(Place("${m.emoji} ${m.label}", m.address, m.ll, "myplace"), vm.myLL) { vm.onSearchResult(m.toPlace()) } }
                 items(res) { p -> PlaceRow(p, vm.myLL) { vm.onSearchResult(p) } }
-                if (res.isEmpty() && myHits.isEmpty() && !busy && q.length >= 2) item { Text(tr("Nessun risultato", "No results"), color = pal.textDim, modifier = Modifier.padding(16.dp)) }
+                // Qualsiasi altra parola: cerca tra i nomi dei luoghi vicini (negozi, studi, locali…)
+                if (target == SearchFor.DEST && q.trim().length >= 3 && q.none { it.isDigit() } && !busy) item {
+                    val free = remember(q) { com.tachionx.polaris.net.PoiDictionary.byName(q) }
+                    if (free != null) Text("🔎 " + tr("Cerca «${q.trim()}» tra i luoghi vicini e mostrali sulla mappa", "Search “${q.trim()}” among nearby places and show them on the map"),
+                        color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { vm.searchTyped(free) }.padding(horizontal = 8.dp, vertical = 12.dp))
+                }
+                if (res.isEmpty() && myHits.isEmpty() && typedCat == null && !busy && q.length >= 2) item { Text(tr("Nessun risultato", "No results"), color = pal.textDim, modifier = Modifier.padding(16.dp)) }
             }
         }
     }
@@ -224,7 +245,7 @@ fun PlaceSheet(vm: MainVm) {
                 )
             }
         }
-        if (place.kind == "parking") {
+        if (place.kind == "myparking") {
             vm.parkingTime.value?.let { t -> Text(tr("Salvato alle ", "Saved at ") + Geo.formatClock(t), color = pal.textDim, fontSize = 12.sp) }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryBtn(tr("Portami a piedi", "Walk me there"), Modifier.weight(1f)) { vm.backToParking() }
@@ -284,6 +305,14 @@ fun PoisSheet(vm: MainVm) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
         Text(if (nav.active) tr("Lungo il percorso (prossimi 60 km), distanze da te", "Along the route (next 60 km), distances from you") else tr("Dal più vicino a te · con \"Cerca qui\" sulla mappa cerchi in un'altra zona", "Nearest first · use \"Search here\" on the map for another area"), color = pal.textDim, fontSize = 12.sp)
+        if (cat?.id == "parking") {
+            val pf by vm.parkFilter.collectAsState()
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(tr("Tutti", "All"), selected = pf == "all") { vm.setParkFilter("all") }
+                Pill(tr("Gratuiti", "Free"), emoji = "🟢", selected = pf == "free") { vm.setParkFilter("free") }
+                Pill(tr("A pagamento", "Paid"), emoji = "💶", selected = pf == "paid") { vm.setParkFilter("paid") }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryBtn(tr("Chiudi ricerca", "Close search"), Modifier.weight(1f)) { vm.clearPois(); vm.close() }
             PrimaryBtn(tr("Vedi sulla mappa", "Show on map"), Modifier.weight(1f)) { vm.close() }
