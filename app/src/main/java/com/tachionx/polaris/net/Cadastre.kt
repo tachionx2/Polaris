@@ -84,16 +84,34 @@ object Cadastre {
         val px = IntArray(sw * sh)
         src.getPixels(px, 0, sw, 0, 0, sw, sh)
         src.recycle()
+        // Il servizio riempie le particelle con un colore pieno (giallo chiaro) che coprirebbe la mappa sotto:
+        // il colore di fondo più diffuso viene reso trasparente ("colore → trasparenza"), così restano linee, numeri e simboli.
+        val hist = HashMap<Int, Int>()
+        var k = 0
+        while (k < px.size) { val c = px[k]; if (c ushr 24 > 200) { val key = c and 0xFFFFFF; hist[key] = (hist[key] ?: 0) + 1 }; k += 7 }
+        val bg = hist.maxByOrNull { it.value }?.takeIf { e ->
+            val c = e.key; e.value > px.size / 7 / 6 && ((c shr 16) and 255) + ((c shr 8) and 255) + (c and 255) > 450
+        }?.key
+        val fr = bg?.let { (it shr 16) and 255 } ?: 255; val fg = bg?.let { (it shr 8) and 255 } ?: 255; val fb = bg?.let { it and 255 } ?: 255
+        fun part(v: Int, f: Int): Float = if (v < f) (f - v) / f.toFloat() else if (v > f) (v - f) / (255f - f) else 0f
         var drawn = 0
-        if (lightLines) for (i in px.indices) {
-            val c = px[i]; val a = c ushr 24
-            if (a == 0) continue
+        for (i in px.indices) {
+            val c = px[i]; val a0 = c ushr 24
+            if (a0 == 0) continue
+            var r = (c shr 16) and 255; var g = (c shr 8) and 255; var b = c and 255
+            if (r >= 246 && g >= 246 && b >= 246) { px[i] = 0; continue }
+            val al = maxOf(part(r, fr), part(g, fg), part(b, fb))
+            if (al < 0.05f) { px[i] = 0; continue }
+            r = ((r - (1 - al) * fr) / al).toInt().coerceIn(0, 255)
+            g = ((g - (1 - al) * fg) / al).toInt().coerceIn(0, 255)
+            b = ((b - (1 - al) * fb) / al).toInt().coerceIn(0, 255)
+            val a = (al * a0).toInt().coerceIn(0, 255)
             drawn++
-            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
-            // tratti scuri o grigi → giallo chiaro; i colori (acque, strade, fogli) restano ma più luminosi
-            px[i] = if (maxOf(r, g, b) - minOf(r, g, b) < 40 && r < 150) (a shl 24) or 0xFFEE58
+            px[i] = if (!lightLines) (a shl 24) or (r shl 16) or (g shl 8) or b
+            // su satellite o mappa scura: tratti scuri o grigi → giallo chiaro; i colori (acque, strade, fogli) restano ma più luminosi
+            else if (maxOf(r, g, b) - minOf(r, g, b) < 40 && r < 150) (a shl 24) or 0xFFEE58
             else (a shl 24) or (minOf(255, r + 70) shl 16) or (minOf(255, g + 70) shl 8) or minOf(255, b + 70)
-        } else for (c in px) if (c ushr 24 != 0) drawn++
+        }
         // righe: da "gradi uniformi" a Mercatore (a questi ingrandimenti lo spostamento è di pochi pixel, ma così è esatto)
         val out = IntArray(sw * sh)
         val yN = mercY(north); val yS = mercY(south)
@@ -104,7 +122,7 @@ object Cadastre {
         }
         val bmp = Bitmap.createBitmap(out, sw, sh, Bitmap.Config.ARGB_8888)
         val mPerPx = Geo.distE(LL(south, west), LL(north, west)) / sh
-        Log.i("POLAPP", "cadastre image ${sw}x$sh ${res.second.size / 1024} kB in ${System.currentTimeMillis() - t0} ms, drawn=$drawn px, ${"%.2f".format(Locale.US, mPerPx)} m/px")
+        Log.i("POLAPP", "cadastre image ${sw}x$sh ${res.second.size / 1024} kB in ${System.currentTimeMillis() - t0} ms, drawn=$drawn px, bg=${bg?.let { Integer.toHexString(it) }}, ${"%.2f".format(Locale.US, mPerPx)} m/px")
         Image(bmp, south, west, north, east, mPerPx)
     }
 

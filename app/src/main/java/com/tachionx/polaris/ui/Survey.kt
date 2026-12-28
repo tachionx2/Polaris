@@ -61,10 +61,10 @@ class Survey(private val vm: MainVm) {
             // un po' di margine attorno all'inquadratura: i piccoli spostamenti non richiedono una nuova immagine
             val s = vs - dLat * 0.2; val n = vn + dLat * 0.2; val w = vwst - dLon * 0.2; val e = ve + dLon * 0.2
             val hM = Geo.distE(LL(s, c.lon), LL(n, c.lon)); val wM = Geo.distE(LL(c.lat, w), LL(c.lat, e))
-            // dettaglio: circa 1,3 punti immagine per punto schermo (così i numeri restano leggibili), più fitto se
+            // dettaglio: circa un punto immagine per punto schermo (così i numeri restano leggibili), più fitto se
             // serve per restare sotto la scala a cui il servizio disegna le particelle
             val mPerDp = Geo.distE(LL(vs, c.lon), LL(vn, c.lon)) / vh * m.density
-            val res = minOf(mPerDp / 1.3, Cadastre.PARCEL_M_PER_PX * 0.92)
+            val res = minOf(mPerDp / 1.1, Cadastre.PARCEL_M_PER_PX * 0.92)
             val wPx = (wM / res).toInt(); val hPx = (hM / res).toInt()
             if (max(wPx, hPx) > Cadastre.MAX_PX) {
                 shown = null; m.setCadastre(null); cadBusy.value = false
