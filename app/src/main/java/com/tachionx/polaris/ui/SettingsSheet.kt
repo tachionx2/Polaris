@@ -192,6 +192,15 @@ fun SettingsSheet(vm: MainVm) {
         Text(tr("Gratuita e personale: si richiede su creativecommons.tankerkoenig.de. Italia, Francia, Spagna e Austria funzionano senza chiave.",
             "Free and personal: request it at creativecommons.tankerkoenig.de. Italy, France, Spain and Austria work without a key."), color = pal.textDim, fontSize = 11.sp)
 
+        SectionTitle(tr("GPS e ricevitori esterni", "GPS and external receivers"))
+        GpsStatusText()
+        Text(tr("Polaris usa la posizione di sistema di Android: un ricevitore GPS esterno più preciso (Bluetooth o USB, anche RTK al centimetro) " +
+            "funziona già, tramite l'app del ricevitore o un'app come \"Bluetooth GNSS\" o \"Lefebure NTRIP Client\" impostata in " +
+            "Impostazioni Android → Opzioni sviluppatore → \"Seleziona app di posizione fittizia\". Qui sopra comparirà \"GPS esterno\".",
+            "Polaris uses Android's system location: a more precise external GPS receiver (Bluetooth or USB, even centimetre RTK) already works " +
+            "through the receiver's app or an app such as \"Bluetooth GNSS\" or \"Lefebure NTRIP Client\" set in Android Settings → Developer options → " +
+            "\"Select mock location app\". \"External GPS\" will then appear above."), color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+
         SectionTitle("HUD")
         Choice(HudFlip.entries, p.hudFlip, { it.label }) { f -> up { it.copy(hudFlip = f) } }
 

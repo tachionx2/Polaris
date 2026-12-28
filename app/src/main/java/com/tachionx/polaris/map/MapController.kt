@@ -38,7 +38,7 @@ data class MapPalette(
 /** Solo per le prove su emulatore: il suo driver grafico va in crash con la mappa ruotata o inclinata. */
 @Volatile var testNoRotate = false
 
-class MapController(val map: MapLibreMap, private val density: Float, private val view: android.view.View) {
+class MapController(val map: MapLibreMap, val density: Float, private val view: android.view.View) {
     var style: Style? = null
         private set
     private var currentStyleKey: String? = null
@@ -98,7 +98,7 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
         st.addImage("pin", pinBitmap(pal.route))
         poiColor = pal.poi
         poiLabelImages.forEach { (id, t) -> runCatching { st.addImage(id, labelBitmap(t, pal.poi)) } }
-        listOf("myplaces", "offline-preview", "alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor")
+        listOf("myplaces", "offline-preview", "alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor", "parcel", "stake", "stake-pts")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
         fun add(l: Layer) = st.addLayer(l)
@@ -107,6 +107,13 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
             P.fillColor(pal.route), P.fillOpacity(0.13f)))
         add(LineLayer("offline-line", "offline-preview").withProperties(
             P.lineColor(pal.route), P.lineWidth(2f), P.lineOpacity(0.8f), P.lineDasharray(arrayOf(2f, 1.5f))))
+        // particella catastale scelta
+        add(org.maplibre.android.style.layers.FillLayer("parcel-fill", "parcel").withProperties(
+            P.fillColor(0xFFFFC233.toInt()), P.fillOpacity(0.22f)))
+        add(LineLayer("parcel-casing", "parcel").withProperties(
+            P.lineColor(0xFF1B1714.toInt()), P.lineWidth(5f), P.lineOpacity(0.55f), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        add(LineLayer("parcel-line", "parcel").withProperties(
+            P.lineColor(0xFFFFC233.toInt()), P.lineWidth(2.6f), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(LineLayer("alt-l", "alt").withProperties(
             P.lineColor(pal.routeAlt), P.lineWidth(zw(4f)), P.lineOpacity(0.85f),
             P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
@@ -183,12 +190,85 @@ class MapController(val map: MapLibreMap, private val density: Float, private va
             P.circleRadius(zw(16f)), P.circleColor(0xFF7B4FD6.toInt()), P.circleOpacity(0.22f)))
         add(CircleLayer("friend-c", "friend").withProperties(
             P.circleRadius(zw(8f)), P.circleColor(0xFF7B4FD6.toInt()), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(3f))))
+        // raggiungi un punto: vertici, linea fino al punto e bersaglio
+        add(CircleLayer("stake-p", "stake-pts").withProperties(
+            P.circleRadius(4.5f), P.circleColor(0xFFFFFFFF.toInt()), P.circleStrokeColor(0xFF1B1714.toInt()), P.circleStrokeWidth(1.6f)))
+        add(LineLayer("stake-casing", "stake").withFilter(Expression.eq(Expression.geometryType(), Expression.literal("LineString"))).withProperties(
+            P.lineColor(0xFF1B1714.toInt()), P.lineWidth(5f), P.lineOpacity(0.5f), P.lineCap(Property.LINE_CAP_ROUND)))
+        add(LineLayer("stake-l", "stake").withFilter(Expression.eq(Expression.geometryType(), Expression.literal("LineString"))).withProperties(
+            P.lineColor(0xFFFF4FA3.toInt()), P.lineWidth(2.6f), P.lineDasharray(arrayOf(1.6f, 1.2f)), P.lineCap(Property.LINE_CAP_ROUND)))
+        add(CircleLayer("stake-t", "stake").withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point"))).withProperties(
+            P.circleRadius(9f), P.circleColor(0x33FF4FA3), P.circleStrokeColor(0xFFFF4FA3.toInt()), P.circleStrokeWidth(3f)))
+        add(CircleLayer("stake-t2", "stake").withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point"))).withProperties(
+            P.circleRadius(2.2f), P.circleColor(0xFFFF4FA3.toInt())))
         add(CircleLayer("puck-acc", "puck").withProperties(
             P.circleRadius(Expression.get("accPx")), P.circleColor(pal.puck), P.circleOpacity(0.12f)))
         add(SymbolLayer("puck-s", "puck").withProperties(
             P.iconImage("puck-arrow"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
             P.iconRotate(Expression.get("bearing")), P.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
             P.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP)))
+        cadShown?.let { (b, q) -> putCadastre(st, b, q) }
+    }
+
+    // ------------------------------ CATASTO, PARTICELLA, PICCHETTAMENTO ------------------------------
+
+    private var cadShown: Pair<Bitmap, org.maplibre.android.geometry.LatLngQuad>? = null
+    private var cadOpacity = 0.85f
+
+    private fun putCadastre(st: Style, bmp: Bitmap, quad: org.maplibre.android.geometry.LatLngQuad) {
+        runCatching {
+            val src = st.getSourceAs<org.maplibre.android.style.sources.ImageSource>("cadastre")
+            if (src != null) { src.setCoordinates(quad); src.setImage(bmp) }
+            else {
+                st.addSource(org.maplibre.android.style.sources.ImageSource("cadastre", quad, bmp))
+                // sotto a tutto ciò che disegna l'app (percorsi, tracce, luoghi), sopra alla mappa di base
+                st.addLayerBelow(org.maplibre.android.style.layers.RasterLayer("cadastre-r", "cadastre").withProperties(
+                    P.rasterOpacity(cadOpacity), P.rasterFadeDuration(0f)), "offline-fill")
+            }
+        }.onFailure { android.util.Log.i("POLAPP", "cadastre layer error $it") }
+    }
+
+    /** Immagine del catasto sul riquadro dato (null = toglie il livello). */
+    fun setCadastre(bmp: Bitmap?, south: Double = 0.0, west: Double = 0.0, north: Double = 0.0, east: Double = 0.0) {
+        val st = style
+        if (bmp == null) {
+            cadShown = null
+            st?.let { runCatching { it.removeLayer("cadastre-r"); it.removeSource("cadastre") } }
+            return
+        }
+        val quad = org.maplibre.android.geometry.LatLngQuad(LatLng(north, west), LatLng(north, east), LatLng(south, east), LatLng(south, west))
+        cadShown = bmp to quad
+        if (st != null) putCadastre(st, bmp, quad)
+    }
+
+    fun setCadastreOpacity(v: Float) {
+        cadOpacity = v.coerceIn(0.05f, 1f)
+        runCatching { style?.getLayer("cadastre-r")?.setProperties(P.rasterOpacity(cadOpacity)) }
+    }
+
+    fun setParcel(rings: List<List<LL>>) {
+        if (rings.isEmpty()) { set("parcel", FeatureCollection.fromFeatures(emptyList<Feature>())); return }
+        val poly = org.maplibre.geojson.Polygon.fromLngLats(rings.map { r -> (r + r.first()).map { Point.fromLngLat(it.lon, it.lat) } })
+        set("parcel", FeatureCollection.fromFeature(Feature.fromGeometry(poly)))
+    }
+
+    /** Linea da dove sei al punto da raggiungere, più tutti i vertici del giro. */
+    fun setStake(from: LL?, target: LL?, all: List<LL> = emptyList()) {
+        val fs = ArrayList<Feature>()
+        if (from != null && target != null) fs.add(Feature.fromGeometry(LineString.fromLngLats(listOf(Point.fromLngLat(from.lon, from.lat), Point.fromLngLat(target.lon, target.lat)))))
+        if (target != null) fs.add(Feature.fromGeometry(Point.fromLngLat(target.lon, target.lat)))
+        set("stake", FeatureCollection.fromFeatures(fs))
+        set("stake-pts", points(all))
+    }
+
+    fun zoom(): Double = map.cameraPosition.zoom
+    fun viewSize(): Pair<Int, Int> = view.width to view.height
+
+    /** Inquadra due punti vicini (tu e il bersaglio) anche a ingrandimenti molto alti. */
+    fun fitClose(a: LL, b: LL, bottomPx: Int) {
+        val d = Geo.distE(a, b)
+        if (d < 1.5) { moveTo(b, 21.0, durationMs = 500); return }
+        fit(listOf(a, b), padPx = 110, bottomPx = bottomPx)
     }
 
     private fun set(id: String, fc: FeatureCollection) {

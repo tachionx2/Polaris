@@ -252,12 +252,25 @@ fun MainScreen(vm: MainVm) {
     val fuelBusy by vm.stationsLoading.collectAsState()
     val poiErr by vm.poiError.collectAsState()
     WaypointEditorHost(vm)
+    val stake by vm.survey.stake.collectAsState()
+    val parcel by vm.survey.parcel.collectAsState()
+    val cadHint by vm.survey.cadHint.collectAsState()
+    val cadBusy by vm.survey.cadBusy.collectAsState()
+    // Catasto: si aggiorna quando si accende, quando cambia la base (linee chiare su satellite o tema scuro) e con l'opacità
+    LaunchedEffect(ready, p.cadastre, p.layer, dark) {
+        if (!ready) return@LaunchedEffect
+        vm.survey.lightLines = dark || p.layer == MapLayer.SATELLITE || p.layer == MapLayer.HYBRID
+        vm.survey.onCamera(force = true)
+    }
+    LaunchedEffect(ready, p.cadastreOpacity) { vm.map?.setCadastreOpacity(p.cadastreOpacity / 100f) }
     val pendingDests by vm.destinations.collectAsState()
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     // Indietro non chiude mai l'app perdendo il lavoro: chiude il mirino, riduce l'anteprima, poi manda l'app in secondo piano
     androidx.activity.compose.BackHandler(enabled = sheet == Sheet.NONE) {
         when {
             vm.pick.value != null -> vm.cancelPick()
+            stake != null -> vm.survey.stopStake()
+            parcel != null && mode == Mode.MAP -> vm.survey.closeParcel()
             mode == Mode.HUD -> vm.mode.value = if (nav.active) Mode.NAV else Mode.MAP
             mode == Mode.PREVIEW -> vm.minimizePreview()
             mode == Mode.MAP && selectedPlace != null -> vm.dismissSelected()
@@ -470,6 +483,14 @@ fun MainScreen(vm: MainVm) {
                             modifier = Modifier.clickable { com.tachionx.polaris.net.LiveShare.unfollow() })
                     }
                 }
+                if ((cadHint != null || cadBusy) && p.cadastre && (mode == Mode.MAP || mode == Mode.PLAN)) {
+                    Row(Modifier.padding(top = 8.dp).satin(pal, RoundedCornerShape(14.dp)).clickable { vm.open(Sheet.LAYERS) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("🗺", fontSize = 14.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(cadHint ?: tr("Carico il catasto…", "Loading cadastral map…"), color = pal.text, fontSize = 12.sp, maxLines = 1)
+                    }
+                }
                 if (fatigue) {
                     Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(pal.warn).padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -573,7 +594,7 @@ fun MainScreen(vm: MainVm) {
             val bottomPx by vm.bottomPx.collectAsState()
             LaunchedEffect(bottomPx, ready) { vm.map?.focusBottomPx = bottomPx }
             val focusY = ((rootPx - bottomPx).coerceAtLeast(rootPx / 3)) / 2
-            if (pick != null || mode == Mode.PLAN) {
+            if (pick != null || (mode == Mode.PLAN && stake == null)) {
                 val half = with(LocalDensity.current) { (if (pick != null) 64.dp else 22.dp).roundToPx() }
                 Box(Modifier.align(Alignment.TopCenter).offset { androidx.compose.ui.unit.IntOffset(if (land) landLeftPx / 2 else 0, focusY - half) }) {
                     if (pick != null) PickCrosshair() else PlanCrosshair()
@@ -606,7 +627,7 @@ fun MainScreen(vm: MainVm) {
                     contentAlignment = Alignment.Center,
                 ) { Text("SOS", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp) }
             }
-            val plainBottom = pick == null && !(trackPrev != null && mode == Mode.MAP)
+            val plainBottom = pick == null && stake == null && !((trackPrev != null || parcel != null) && mode == Mode.MAP)
             val scrollIfLand = if (land) Modifier.verticalScroll(rememberScrollState()) else Modifier
             Column(
                 (if (land) Modifier.align(Alignment.BottomStart).then(safeStart).width(sideW).statusBarsPadding()
@@ -617,6 +638,10 @@ fun MainScreen(vm: MainVm) {
                     }) {
                 if (pick != null) {
                     Box(navBottom.then(scrollIfLand)) { PickPanel(vm) }
+                } else if (stake != null) {
+                    Box(navBottom.then(scrollIfLand)) { StakePanel(vm) }
+                } else if (parcel != null && mode == Mode.MAP) {
+                    Box(navBottom.then(scrollIfLand)) { ParcelPanel(vm) }
                 } else if (trackPrev != null && mode == Mode.MAP) {
                     Box(navBottom) { TrackPreviewPanel(vm) }
                 } else {

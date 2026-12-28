@@ -272,7 +272,10 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
     val sel by vm.planSelected.collectAsState()
     var save by remember { mutableStateOf(false) }
     val line = remember(segs, anchors) { vm.planLine() }
-    val dist = remember(line) { Geo.pathLength(line) }
+    // misure sull'ellissoide (la distanza "da navigatore" arrotonda e può sbagliare di qualche decimetro ogni 100 m)
+    val dist = remember(line) { Geo.pathLengthE(line) }
+    val closed = remember(line, dist) { Geo.isClosed(line, dist) }
+    val area = remember(line, closed) { if (closed) Geo.area(line) else 0.0 }
     var asc = 0.0
     var desc = 0.0
     for (i in 1 until prof.size) { val d = prof[i].second - prof[i - 1].second; if (d > 0) asc += d else desc -= d }
@@ -283,14 +286,19 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
                 Text(if (editing != null) tr("Modifica percorso", "Edit route") else tr("Disegna percorso", "Draw route"), color = pal.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (anchors.isEmpty()) tr("Tocca la mappa o premi ＋ per mettere un punto al mirino", "Tap the map or press ＋ to drop a point at the crosshair")
-                    else "${Geo.formatDist(dist)} · +${asc.toInt()} m / −${desc.toInt()} m · ${anchors.size} " + tr("punti", "points"),
+                    else "${Geo.formatLen(dist)} · +${asc.toInt()} m / −${desc.toInt()} m · ${anchors.size} " + tr("punti", "points") +
+                        (if (anchors.size >= 3 && !closed) tr(" · ultimo tratto ", " · last leg ") + Geo.formatLen(Geo.distE(anchors[anchors.lastIndex - 1], anchors.last())) else ""),
                     color = pal.textDim, fontSize = 13.sp,
                 )
+                // figura chiusa (o quasi): perimetro e superficie racchiusa
+                if (closed && area >= 1.0) Text("⬠ " + tr("Area ", "Area ") + Geo.formatArea(area) + tr(" · perimetro ", " · perimeter ") + Geo.formatLen(dist),
+                    color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
             }
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
         if (prof.size >= 2 && sel == null) ElevationProfile(prof, Modifier.padding(top = 6.dp), height = 52.dp)
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (anchors.size >= 3 && !closed) Pill(tr("Chiudi figura (area)", "Close shape (area)"), emoji = "⬠") { vm.planClose() }
             Pill(tr("Linea libera", "Free line"), selected = !snap, emoji = "📏") { vm.planSnap.value = false }
             Pill(tr("Segui sentieri/strade", "Follow trails/roads"), selected = snap, emoji = "🥾") { vm.planSnap.value = true }
             Pill(tr("Satellite", "Satellite"), selected = p.layer == MapLayer.SATELLITE, emoji = "🛰️") { vm.settings.update { it.copy(layer = MapLayer.SATELLITE) } }
@@ -315,6 +323,9 @@ fun PlannerPanel(vm: MainVm, modifier: Modifier = Modifier) {
                         tr(": trascina la mappa sotto il mirino e premi \"Sposta qui\". 🚩 lo rende un checkpoint con nota e foto.", ": drag the map under the crosshair and press \"Move here\". 🚩 makes it a checkpoint with note and photos."),
                     color = pal.text, fontSize = 12.sp, modifier = Modifier.weight(1f),
                 )
+                // guida fino a questo punto sul terreno (distanza, direzione, alta precisione)
+                Text("🎯 " + tr("Raggiungi", "Go to"), color = pal.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).clickable { vm.planStake() }.padding(horizontal = 8.dp, vertical = 10.dp))
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 PrimaryBtn(tr("Sposta qui", "Move here"), Modifier.weight(1f)) { vm.planMoveSelectedToCenter() }

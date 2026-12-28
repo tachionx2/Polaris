@@ -81,6 +81,8 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                 when {
                     // Con il mirino attivo il tocco porta il punto al centro: si conferma col pulsante
                     vm.pick.value != null -> c.moveToFocus(ll, durationMs = 350)
+                    // durante la guida a un punto la mappa si può solo guardare
+                    vm.survey.stake.value != null -> {}
                     vm.mode.value == Mode.PLAN -> {
                         val v = c.vertexNear(vm.planAnchors.value, pt)
                         if (v != null) vm.planSelect(v)
@@ -106,11 +108,13 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                         }
                     }
                     vm.sheet.value != Sheet.NONE -> vm.close()
+                    // catasto acceso: il tocco su un terreno mostra la particella
+                    vm.mode.value == Mode.MAP && vm.survey.tap(ll) -> {}
                 }
                 true
             }
             map.addOnMapLongClickListener { latLng ->
-                if (vm.mode.value != Mode.PLAN) vm.placeAt(LL(latLng.latitude, latLng.longitude))
+                if (vm.mode.value != Mode.PLAN && vm.survey.stake.value == null) vm.placeAt(LL(latLng.latitude, latLng.longitude))
                 true
             }
             vm.map = c

@@ -10,6 +10,7 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -83,6 +84,85 @@ object Geo {
         var s = 0.0
         for (i in 1 until pts.size) s += dist(pts[i - 1], pts[i])
         return s
+    }
+
+    // ------------------------- MISURE (ellissoide, non la sfera) -------------------------
+    // La distanza "da navigatore" usa la sfera (errore fino allo 0,3%): per misurare terreni si usa l'ellissoide GRS80/WGS84.
+    private const val EA = 6378137.0
+    private const val EE2 = 0.00669438002290
+
+    /** Metri per radiante lungo il meridiano e lungo il parallelo alla latitudine data. */
+    private fun radii(latDeg: Double): Pair<Double, Double> {
+        val s = sin(rad(latDeg)); val w = sqrt(1 - EE2 * s * s)
+        return (EA * (1 - EE2) / (w * w * w)) to (EA / w * cos(rad(latDeg)))
+    }
+
+    /** Coordinate piane locali in metri (est, nord) rispetto a un'origine vicina. */
+    fun toLocal(p: LL, o: LL): Pair<Double, Double> {
+        val (m, n) = radii((p.lat + o.lat) / 2)
+        return rad(p.lon - o.lon) * n to rad(p.lat - o.lat) * m
+    }
+
+    /** Distanza precisa per le misure (oltre 100 km torna a quella normale). */
+    fun distE(a: LL, b: LL): Double {
+        if (abs(a.lat - b.lat) > 1.0 || abs(a.lon - b.lon) > 1.0) return dist(a, b)
+        val (e, n) = toLocal(b, a)
+        return sqrt(e * e + n * n)
+    }
+
+    fun pathLengthE(pts: List<LL>): Double {
+        var s = 0.0
+        for (i in 1 until pts.size) s += distE(pts[i - 1], pts[i])
+        return s
+    }
+
+    /** Area in m² del poligono (chiuso idealmente dall'ultimo punto al primo). */
+    fun area(pts: List<LL>): Double {
+        if (pts.size < 3) return 0.0
+        val o = LL(pts.sumOf { it.lat } / pts.size, pts.sumOf { it.lon } / pts.size)
+        val (m, n) = radii(o.lat)
+        var s = 0.0
+        for (i in pts.indices) {
+            val a = pts[i]; val b = pts[(i + 1) % pts.size]
+            val ax = rad(a.lon - o.lon) * n; val ay = rad(a.lat - o.lat) * m
+            val bx = rad(b.lon - o.lon) * n; val by = rad(b.lat - o.lat) * m
+            s += ax * by - bx * ay
+        }
+        return abs(s) / 2
+    }
+
+    /** Il tracciato torna (quasi) al punto di partenza? Scarto ammesso: 4% della lunghezza, almeno 10 m. */
+    fun isClosed(pts: List<LL>, length: Double = pathLengthE(pts)): Boolean =
+        pts.size >= 3 && length > 0 && distE(pts.first(), pts.last()) <= max(10.0, length * 0.04)
+
+    fun inside(p: LL, poly: List<LL>): Boolean {
+        var c = false
+        var j = poly.lastIndex
+        for (i in poly.indices) {
+            val a = poly[i]; val b = poly[j]
+            if ((a.lat > p.lat) != (b.lat > p.lat) && p.lon < (b.lon - a.lon) * (p.lat - a.lat) / (b.lat - a.lat) + a.lon) c = !c
+            j = i
+        }
+        return c
+    }
+
+    private fun num(v: Double, dec: Int): String = String.format(Locale.ITALY, "%,.${dec}f", v)
+
+    /** Lunghezze per le misure: senza gli arrotondamenti a 10 m del navigatore. */
+    fun formatLen(m: Double, cm: Boolean = false): String = when {
+        m < 0 -> "—"
+        m < 20 && cm -> num(m, 2) + " m"
+        m < 100 -> num(m, 1) + " m"
+        m < 1000 -> num(m, 0) + " m"
+        m < 10000 -> num(m / 1000, 2) + " km"
+        else -> num(m / 1000, 1) + " km"
+    }
+
+    fun formatArea(m2: Double): String = when {
+        m2 < 100 -> num(m2, 1) + " m²"
+        m2 < 1000 -> num(m2, 0) + " m²"
+        m2 < 1_000_000 -> num(m2, 0) + " m² (" + num(m2 / 10000, if (m2 < 100_000) 3 else 2) + " ha)"
+        else -> num(m2 / 1_000_000, 2) + " km² (" + num(m2 / 10000, 0) + " ha)"
     }
 
     fun formatDist(m: Double): String = when {

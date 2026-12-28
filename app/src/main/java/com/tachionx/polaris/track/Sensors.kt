@@ -27,6 +27,10 @@ data class Fix(
     val altitude: Double?,
     val accuracy: Float,
     val time: Long,
+    /** Posizione fornita da un'app esterna (ricevitore GPS Bluetooth/USB collegato tramite "posizione fittizia"). */
+    val external: Boolean = false,
+    /** Arriva dal GPS (non dalla rete cellulare/Wi-Fi). */
+    val gps: Boolean = true,
 ) {
     val kmh get() = speed * 3.6f
 }
@@ -69,7 +73,9 @@ class LocationRepo(ctx: Context) {
         if (bearing != null) lastBearing = bearing
         val alt = if (Build.VERSION.SDK_INT >= 34 && l.hasMslAltitude()) l.mslAltitudeMeters
         else if (l.hasAltitude()) l.altitude else null
-        _fix.value = Fix(LL(l.latitude, l.longitude), speed, bearing ?: lastBearing, alt, l.accuracy, System.currentTimeMillis())
+        val ext = runCatching { if (Build.VERSION.SDK_INT >= 31) l.isMock else @Suppress("DEPRECATION") l.isFromMockProvider }.getOrDefault(false)
+        _fix.value = Fix(LL(l.latitude, l.longitude), speed, bearing ?: lastBearing, alt, l.accuracy, System.currentTimeMillis(),
+            external = ext, gps = l.provider != LocationManager.NETWORK_PROVIDER)
         prev = l
     }
 

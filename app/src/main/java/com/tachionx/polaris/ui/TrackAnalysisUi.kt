@@ -77,6 +77,13 @@ fun TrackAnalysisView(track: Track, profile: List<Pair<Double, Double>>, onChang
         Stat(tr("Distanza", "Distance"), preciseDist(st.distanceM), Modifier.weight(1f), big = true)
         Stat(tr("Tempo totale", "Total time"), if (st.elapsedS > 0) hms(st.elapsedS) else "—", Modifier.weight(1f), big = true)
     }
+    // giro chiuso (si torna al punto di partenza): superficie racchiusa dal tracciato
+    val loopArea = remember(track.id, track.points.size) {
+        val l = track.lls.let { if (it.size > 1500) Geo.simplify(it, 1.0) else it }
+        if (Geo.isClosed(l)) Geo.area(l) else 0.0
+    }
+    if (loopArea >= 1.0) Text("⬠ " + tr("Area racchiusa dal giro: ", "Area enclosed by the loop: ") + Geo.formatArea(loopArea),
+        color = pal.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
     if (st.hasTime) {
         StatRow {
             Stat(tr("In movimento", "Moving"), hms(st.movingS), Modifier.weight(1f))

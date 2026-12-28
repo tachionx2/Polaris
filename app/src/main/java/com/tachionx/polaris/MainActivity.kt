@@ -226,6 +226,35 @@ class MainActivity : ComponentActivity() {
             // test: lettura simulata del contapassi (gli emulatori non hanno il sensore)
             "steps" -> u.getQueryParameter("v")?.toLongOrNull()?.let { com.tachionx.polaris.fitness.Steps.onCounter(it); com.tachionx.polaris.fitness.Steps.checkGoals(this) }
             "markhere" -> vm.markHere()
+            // prove: polaris://cadastre?on=1&ll=lat,lon&z=17 · polaris://parcel?ll=lat,lon[&stake=1|&draw=1] · polaris://measure?pts=lat,lon;lat,lon;… · polaris://stake?i=0 · polaris://precise
+            "cadastre" -> {
+                val xy = (u.getQueryParameter("ll") ?: "").split(",").mapNotNull { it.toDoubleOrNull() }
+                if (xy.size == 2) { vm.followUser.value = false; vm.map?.moveTo(com.tachionx.polaris.util.LL(xy[0], xy[1]), u.getQueryParameter("z")?.toDoubleOrNull() ?: 17.0, durationMs = 0) }
+                u.getQueryParameter("layer")?.let { l -> runCatching { com.tachionx.polaris.data.MapLayer.valueOf(l) }.getOrNull()?.let { ml -> vm.settings.update { it.copy(layer = ml) } } }
+                u.getQueryParameter("op")?.toIntOrNull()?.let { o -> vm.settings.update { it.copy(cadastreOpacity = o) } }
+                vm.settings.update { it.copy(cadastre = u.getQueryParameter("on") != "0") }
+                vm.survey.onCamera(force = true)
+            }
+            "parcel" -> {
+                val xy = (u.getQueryParameter("ll") ?: "").split(",").mapNotNull { it.toDoubleOrNull() }
+                if (xy.size == 2) vm.survey.loadParcel(com.tachionx.polaris.util.LL(xy[0], xy[1])) { p ->
+                    if (u.getQueryParameter("stake") == "1") vm.survey.startStake(p.outline, 0, "Particella " + p.numero)
+                    if (u.getQueryParameter("draw") == "1") vm.parcelToPlanner()
+                }
+            }
+            "measure" -> {
+                val pts = (u.getQueryParameter("pts") ?: "").split(";").mapNotNull { t -> t.split(",").mapNotNull { it.toDoubleOrNull() }.takeIf { it.size == 2 }?.let { com.tachionx.polaris.util.LL(it[0], it[1]) } }
+                vm.startPlanner(); vm.planSnap.value = false
+                pts.forEach { vm.planTap(it) }
+                if (u.getQueryParameter("close") == "1") vm.planClose()
+                vm.map?.fit(pts)
+                val line = vm.planLine()
+                android.util.Log.i("POLAPP", "measure len=" + com.tachionx.polaris.util.Geo.pathLengthE(line) + " closed=" + com.tachionx.polaris.util.Geo.isClosed(line) + " area=" + com.tachionx.polaris.util.Geo.area(line))
+            }
+            "stake" -> { vm.planSelect(u.getQueryParameter("i")?.toIntOrNull() ?: 0); vm.planStake() }
+            "precise" -> vm.survey.togglePrecise()
+            "stakenext" -> vm.survey.stakeStep(1)
+            "stakeend" -> vm.survey.stopStake()
             "fueltest" -> lifecycleScope.launch {
                 val xy = (u.getQueryParameter("ll") ?: "").split(",").mapNotNull { it.toDoubleOrNull() }
                 val c = com.tachionx.polaris.util.LL(xy.getOrElse(0) { 0.0 }, xy.getOrElse(1) { 0.0 })

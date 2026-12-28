@@ -889,8 +889,12 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     /** Cambia a ogni fine movimento della mappa (per le anteprime che dipendono dall'inquadratura). */
     val cameraTick = MutableStateFlow(0)
 
+    /** Catasto, particelle e guida a un punto preciso. */
+    val survey = Survey(this)
+
     fun onCameraIdle() {
         cameraTick.value = cameraTick.value + 1
+        survey.onCamera()
         val m = map ?: return
         if (pick.value == null) return
         val c = m.screenCenter()
@@ -1314,6 +1318,42 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         planSegments.value = segs
         planSelected.value = i + 1
         rebuildSegments(listOf(i, i + 1))
+    }
+
+    /** Chiude la figura tornando al primo punto: così compaiono perimetro e area. */
+    fun planClose() {
+        val a = planAnchors.value
+        if (a.size < 3 || Geo.distE(a.first(), a.last()) < 0.05) return
+        planSelected.value = null
+        planTap(a.first())
+    }
+
+    /** Guida fino al vertice selezionato (e poi agli altri, uno alla volta). */
+    fun planStake() {
+        val i = planSelected.value ?: return
+        var pts = planAnchors.value
+        if (i !in pts.indices) return
+        // figura chiusa: l'ultimo punto ripete il primo
+        val dup = pts.size > 2 && Geo.distE(pts.first(), pts.last()) < 0.05
+        if (dup) pts = pts.dropLast(1)
+        planSelected.value = null
+        refreshPlanMap()
+        survey.startStake(pts, if (i > pts.lastIndex) 0 else i, planEditing.value?.name ?: tr("Disegno", "Drawing"))
+    }
+
+    /** La particella catastale scelta diventa un disegno modificabile e salvabile come traccia. */
+    fun parcelToPlanner() {
+        val p = survey.parcel.value ?: return
+        val pts = p.outline
+        if (pts.size < 3) return
+        survey.closeParcel()
+        startPlanner()
+        planSnap.value = false
+        planAnchors.value = pts + pts.first()
+        planSegments.value = planAnchors.value.zipWithNext { a, b -> listOf(a, b) }
+        refreshPlanMap()
+        map?.fit(planAnchors.value)
+        updatePlanProfile()
     }
 
     fun planUndo() {
