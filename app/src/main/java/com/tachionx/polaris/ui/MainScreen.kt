@@ -86,6 +86,7 @@ import com.tachionx.polaris.Core
 import com.tachionx.polaris.data.HudFlip
 import com.tachionx.polaris.data.ThemeMode
 import com.tachionx.polaris.data.Vehicle
+import com.tachionx.polaris.data.MapLayer
 import com.tachionx.polaris.data.tr
 import com.tachionx.polaris.map.MapStyles
 import com.tachionx.polaris.net.Overpass

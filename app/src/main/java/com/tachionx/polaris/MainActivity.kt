@@ -255,6 +255,8 @@ class MainActivity : ComponentActivity() {
             "precise" -> vm.survey.togglePrecise()
             "stakenext" -> vm.survey.stakeStep(1)
             "stakeend" -> vm.survey.stopStake()
+            "planexit" -> vm.exitPlanner()
+            "parcelclose" -> vm.survey.closeParcel()
             "fueltest" -> lifecycleScope.launch {
                 val xy = (u.getQueryParameter("ll") ?: "").split(",").mapNotNull { it.toDoubleOrNull() }
                 val c = com.tachionx.polaris.util.LL(xy.getOrElse(0) { 0.0 }, xy.getOrElse(1) { 0.0 })

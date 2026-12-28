@@ -39,6 +39,47 @@ sleep 25; fix 45.0705 7.6870; sleep 8
 shot 01_map
 land() { adb shell settings put system accelerometer_rotation 0 < /dev/null; adb shell settings put system user_rotation 1 < /dev/null; sleep 5; }
 port() { adb shell settings put system user_rotation 0 < /dev/null; sleep 5; }
+# misure, catasto, particella, guida a un punto (particella nota: Alcamo, foglio 31 n. 329, 2.128 m²)
+survey_test() {
+  deep "polaris://measure?close=1&pts=45.0705000,7.6870000;45.0713998,7.6870000;45.0713998,7.6882698;45.0705000,7.6882698"; sleep 6
+  shot S1_measure_area
+  deep "polaris://stake?i=2"; sleep 6
+  shot S2_stake_from_drawing
+  deep "polaris://precise"; sleep 14
+  shot S3_stake_precise
+  deep "polaris://stakenext"; sleep 4
+  land; shot S4_stake_land; port
+  deep "polaris://stakeend"; sleep 2
+  shot S5_back_to_drawing
+  deep "polaris://planexit"; sleep 2
+  fix 38.00040 12.99940; sleep 4
+  deep "polaris://cadastre?on=1&ll=38.0000,13.0000&z=17.2&layer=SATELLITE"; sleep 25
+  shot S6_cadastre_satellite
+  deep "polaris://cadastre?on=1&ll=38.0000,13.0000&z=17.2&layer=STREET&op=100"; sleep 20
+  shot S7_cadastre_street
+  adb shell input tap 540 1000 < /dev/null; sleep 14
+  shot S8_parcel
+  tapText "Raggiungi i vertici"; sleep 8
+  shot S9_parcel_stake
+  deep "polaris://stakeend"; sleep 2
+  tapText "Disegna"; sleep 6
+  shot S10_parcel_drawing
+  deep "polaris://planexit"; sleep 2
+  deep "polaris://cadastre?on=1&ll=38.0000,13.0000&z=12.5"; sleep 8
+  shot S11_cadastre_far
+  deep "polaris://sheet?name=LAYERS"; sleep 3
+  shot S12_layers
+  adb shell input keyevent 4 < /dev/null; sleep 2
+  deep "polaris://cadastre?on=0&ll=45.0705,7.6870&z=15.5&layer=STREET&op=85"; sleep 3
+  fix 45.0705 7.6870; sleep 5
+  shot S13_clean
+}
+if [ -f tools/emu-survey ]; then
+  survey_test
+  adb logcat -d > $OUT/logcat.txt
+  grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
+  exit 0
+fi
 land; shot L1_map; port
 # ricerca per categoria: elenco con distanze, etichette sulla mappa, "Cerca qui", chiusura
 tapText "Bar"; sleep 14
