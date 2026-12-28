@@ -30,8 +30,7 @@ tapText() {
   set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); adb shell log -t POLTEST "TAP $1 ok"
 }
 shot() { dismissAnr; adb shell log -t POLTEST "SHOT $1"; sleep 1; adb exec-out screencap -p > $OUT/$1.png; }
-# l'indirizzo va tra apici anche per la shell del telefono, altrimenti "&" tronca i parametri
-deep() { adb shell "am start -a android.intent.action.VIEW -d '$1' $PKG" < /dev/null; }
+deep() { adb shell am start -a android.intent.action.VIEW -d "$1" $PKG < /dev/null; }
 CX=540
 
 fix 45.0703 7.6869
@@ -42,7 +41,7 @@ land() { adb shell settings put system accelerometer_rotation 0 < /dev/null; adb
 port() { adb shell settings put system user_rotation 0 < /dev/null; sleep 5; }
 # misure, catasto, particella, guida a un punto (particella nota: Alcamo, foglio 31 n. 329, 2.128 m²)
 survey_test() {
-  deep "polaris://measure?close=1&pts=45.0705000,7.6870000;45.0713998,7.6870000;45.0713998,7.6882698;45.0705000,7.6882698"; sleep 6
+  deep "polaris://measure?close=1\&pts=45.0705000,7.6870000\;45.0713998,7.6870000\;45.0713998,7.6882698\;45.0705000,7.6882698"; sleep 6
   shot S1_measure_area
   deep "polaris://stake?i=2"; sleep 6
   shot S2_stake_from_drawing
@@ -54,9 +53,9 @@ survey_test() {
   shot S5_back_to_drawing
   deep "polaris://planexit"; sleep 2
   fix 38.00040 12.99940; sleep 4
-  deep "polaris://cadastre?on=1&ll=38.0000,13.0000&z=17.2&layer=SATELLITE"; sleep 25
+  deep "polaris://cadastre?on=1\&ll=38.0000,13.0000\&z=17.2\&layer=SATELLITE"; sleep 25
   shot S6_cadastre_satellite
-  deep "polaris://cadastre?on=1&ll=38.0000,13.0000&z=17.2&layer=STREET&op=100"; sleep 20
+  deep "polaris://cadastre?on=1\&ll=38.0000,13.0000\&z=17.2\&layer=STREET\&op=100"; sleep 20
   shot S7_cadastre_street
   adb shell input tap 540 1000 < /dev/null; sleep 14
   shot S8_parcel
@@ -66,12 +65,12 @@ survey_test() {
   tapText "Disegna"; sleep 6
   shot S10_parcel_drawing
   deep "polaris://planexit"; sleep 2
-  deep "polaris://cadastre?on=1&ll=38.0000,13.0000&z=12.5"; sleep 8
+  deep "polaris://cadastre?on=1\&ll=38.0000,13.0000\&z=12.5"; sleep 8
   shot S11_cadastre_far
   deep "polaris://sheet?name=LAYERS"; sleep 3
   shot S12_layers
   adb shell input keyevent 4 < /dev/null; sleep 2
-  deep "polaris://cadastre?on=0&ll=45.0705,7.6870&z=15.5&layer=STREET&op=85"; sleep 3
+  deep "polaris://cadastre?on=0\&ll=45.0705,7.6870\&z=15.5\&layer=STREET\&op=85"; sleep 3
   fix 45.0705 7.6870; sleep 5
   shot S13_clean
 }
@@ -368,6 +367,9 @@ adb shell input keyevent 4; sleep 2
 for k in $(seq 1 45); do adb logcat -d | grep -q "POLAPP.*sim after" && break; sleep 10; done
 shot 10e_after_arrival
 
+# misure e catasto in coda alla prova completa
+deep "polaris://end"; sleep 3
+survey_test
 adb logcat -d > $OUT/logcat.txt
 grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
 echo "--- errori ---"; cat $OUT/errors.txt
