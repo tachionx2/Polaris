@@ -198,12 +198,73 @@ private class ChainCompletingTrustManager : javax.net.ssl.X509TrustManager {
     override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) = base.checkClientTrusted(chain, authType)
     override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = base.acceptedIssuers + (extra?.acceptedIssuers ?: emptyArray())
 
+    private val fetched = java.util.concurrent.ConcurrentHashMap<String, java.security.cert.X509Certificate>()
+
+    private fun cn(p: javax.security.auth.x500.X500Principal) = Regex("CN=([^,]+)").find(p.name)?.groupValues?.get(1) ?: p.name.take(40)
+
+    private fun tryBoth(chain: Array<java.security.cert.X509Certificate>, authType: String): Boolean {
+        if (runCatching { base.checkServerTrusted(chain, authType) }.isSuccess) return true
+        return extra != null && runCatching { extra.checkServerTrusted(chain, authType) }.isSuccess
+    }
+
     override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {
-        try { base.checkServerTrusted(chain, authType) } catch (e: java.security.cert.CertificateException) {
-            val x = extra ?: throw e
-            x.checkServerTrusted(chain, authType)
-            if (!logged) { logged = true; Log.i("POLAPP", "cadastre tls: verified with bundled Sectigo root") }
+        try { base.checkServerTrusted(chain, authType); return } catch (e: java.security.cert.CertificateException) {
+            if (extra != null && runCatching { extra.checkServerTrusted(chain, authType) }.isSuccess) {
+                if (!logged) { logged = true; Log.i("POLAPP", "cadastre tls: verified with bundled Sectigo root") }
+                return
+            }
+            if (!logged) Log.i("POLAPP", "cadastre tls chain: " + chain.joinToString(" | ") { cn(it.subjectX500Principal) + " <- " + cn(it.issuerX500Principal) })
+            // catena in disordine o con un anello mancante: la si ricostruisce dal certificato del server,
+            // scaricando l'anello mancante dall'indirizzo scritto nel certificato; poi si ripete la verifica
+            val path = ArrayList<java.security.cert.X509Certificate>()
+            var cur = chain.first()
+            path.add(cur)
+            for (step in 0 until 4) {
+                if (cur.subjectX500Principal == cur.issuerX500Principal) break
+                val key = cur.issuerX500Principal.name
+                val next = chain.firstOrNull { it.subjectX500Principal == cur.issuerX500Principal && it !in path }
+                    ?: fetched[key] ?: fetchIssuer(cur)?.also { fetched[key] = it } ?: break
+                path.add(next); cur = next
+                if (tryBoth(path.toTypedArray(), authType)) {
+                    if (!logged) { logged = true; Log.i("POLAPP", "cadastre tls: verified after rebuilding the chain (${path.size} certificates, ${fetched.size} downloaded)") }
+                    return
+                }
+            }
+            logged = true
+            throw e
         }
+    }
+
+    /** Certificato dell'autorità che ha firmato [cert], dall'indirizzo "CA Issuers" scritto nel certificato. */
+    private fun fetchIssuer(cert: java.security.cert.X509Certificate): java.security.cert.X509Certificate? {
+        val ext = cert.getExtensionValue("1.3.6.1.5.5.7.1.1") ?: return null
+        // gli indirizzi sono campi "URI" (etichetta 0x86, lunghezza, testo) dentro l'estensione
+        val urls = ArrayList<String>()
+        var i = 0
+        while (i < ext.size - 2) {
+            if (ext[i] == 0x86.toByte()) {
+                var len = ext[i + 1].toInt() and 255; var at = i + 2
+                if (len == 0x81 && at < ext.size) { len = ext[at].toInt() and 255; at++ }
+                if (len in 8..250 && at + len <= ext.size) {
+                    val t = String(ext, at, len, Charsets.ISO_8859_1)
+                    if (t.startsWith("http") && !t.contains("ocsp", true)) { urls.add(t); i = at + len; continue }
+                }
+            }
+            i++
+        }
+        if (!logged) Log.i("POLAPP", "cadastre tls issuer of ${cn(cert.subjectX500Principal)}: $urls")
+        val cf = java.security.cert.CertificateFactory.getInstance("X.509")
+        for (u in urls.map { it.replaceFirst("http://", "https://") }.distinct()) {
+            val c = runCatching {
+                val conn = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 6000; conn.readTimeout = 8000
+                val bytes = conn.inputStream.use { it.readBytes() }
+                cf.generateCertificates(bytes.inputStream()).filterIsInstance<java.security.cert.X509Certificate>()
+                    .firstOrNull { it.subjectX500Principal == cert.issuerX500Principal }
+            }.onFailure { if (!logged) Log.i("POLAPP", "cadastre tls issuer fetch $u: ${it.toString().take(100)}") }.getOrNull()
+            if (c != null) return c
+        }
+        return null
     }
 }
 
