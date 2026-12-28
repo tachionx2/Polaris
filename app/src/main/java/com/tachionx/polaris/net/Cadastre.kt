@@ -176,69 +176,82 @@ object Cadastre {
 }
 
 /**
- * Alcuni server pubblici non inviano il certificato intermedio: i browser lo recuperano da soli, Android no,
- * e la connessione fallisce. Qui la verifica resta quella di sistema (stesse autorità radice del telefono):
- * se manca un anello, lo si scarica dall'indirizzo indicato nel certificato stesso e si ripete la verifica.
- * Nessun certificato viene accettato senza una catena valida fino a un'autorità già fidata dal telefono.
+ * Il servizio delle mappe catastali usa certificati dell'autorità pubblica Sectigo (radici "R46"/"E46" del 2021),
+ * presenti nei browser e negli Android recenti ma non in quelli più vecchi, dove la connessione fallirebbe.
+ * La verifica resta quella di sistema; solo se fallisce si riprova con queste due radici pubbliche
+ * (copiate dall'archivio di Mozilla). Vale soltanto per le richieste al catasto.
  */
 private class ChainCompletingTrustManager : javax.net.ssl.X509TrustManager {
-    private val base: javax.net.ssl.X509TrustManager =
+    private fun tmOf(ks: java.security.KeyStore?): javax.net.ssl.X509TrustManager =
         javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm())
-            .apply { init(null as java.security.KeyStore?) }.trustManagers.first { it is javax.net.ssl.X509TrustManager } as javax.net.ssl.X509TrustManager
-    private val known = java.util.concurrent.ConcurrentHashMap<String, java.security.cert.X509Certificate>()
+            .apply { init(ks) }.trustManagers.first { it is javax.net.ssl.X509TrustManager } as javax.net.ssl.X509TrustManager
+
+    private val base = tmOf(null)
+    private val extra: javax.net.ssl.X509TrustManager? = runCatching {
+        val ks = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType()).apply { load(null, null) }
+        java.security.cert.CertificateFactory.getInstance("X.509").generateCertificates(SECTIGO_ROOTS.byteInputStream())
+            .forEachIndexed { i, c -> ks.setCertificateEntry("sectigo$i", c) }
+        tmOf(ks)
+    }.onFailure { Log.i("POLAPP", "cadastre extra roots $it") }.getOrNull()
+    @Volatile private var logged = false
 
     override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) = base.checkClientTrusted(chain, authType)
-    override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = base.acceptedIssuers
+    override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = base.acceptedIssuers + (extra?.acceptedIssuers ?: emptyArray())
 
     override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {
-        try { base.checkServerTrusted(chain, authType); return } catch (e: java.security.cert.CertificateException) {
-            val full = ArrayList(chain.toList())
-            var last = full.last()
-            Log.i("POLAPP", "tls chain incomplete: ${chain.size} cert, issuer=${last.issuerX500Principal.name.take(120)}")
-            for (step in 0 until 3) {
-                if (last.subjectX500Principal == last.issuerX500Principal) break
-                val key = last.issuerX500Principal.name
-                val issuer = known[key] ?: fetchIssuer(last)?.also { known[key] = it } ?: break
-                full.add(issuer); last = issuer
-                try {
-                    base.checkServerTrusted(full.toTypedArray(), authType)
-                    Log.i("POLAPP", "tls chain completed with ${full.size - chain.size} downloaded certificate(s)")
-                    return
-                } catch (_: java.security.cert.CertificateException) {}
-            }
-            throw e
+        try { base.checkServerTrusted(chain, authType) } catch (e: java.security.cert.CertificateException) {
+            val x = extra ?: throw e
+            x.checkServerTrusted(chain, authType)
+            if (!logged) { logged = true; Log.i("POLAPP", "cadastre tls: verified with bundled Sectigo root") }
         }
-    }
-
-    /** Certificato dell'autorità che ha firmato [cert], dall'indirizzo "CA Issuers" scritto nel certificato. */
-    private fun fetchIssuer(cert: java.security.cert.X509Certificate): java.security.cert.X509Certificate? {
-        val ext = cert.getExtensionValue("1.3.6.1.5.5.7.1.1") ?: return null
-        // gli indirizzi sono campi "URI" (etichetta 0x86, lunghezza, testo) dentro l'estensione
-        val urls = ArrayList<String>()
-        var i = 0
-        while (i < ext.size - 2) {
-            if (ext[i] == 0x86.toByte()) {
-                var len = ext[i + 1].toInt() and 255; var at = i + 2
-                if (len == 0x81 && at < ext.size) { len = ext[at].toInt() and 255; at++ }
-                if (len in 8..250 && at + len <= ext.size) {
-                    val t = String(ext, at, len, Charsets.ISO_8859_1)
-                    if (t.startsWith("http") && !t.contains("ocsp", true)) { urls.add(t); i = at + len; continue }
-                }
-            }
-            i++
-        }
-        Log.i("POLAPP", "tls issuer urls: $urls")
-        val cf = java.security.cert.CertificateFactory.getInstance("X.509")
-        for (u in urls.flatMap { listOf(it.replaceFirst("http://", "https://"), it) }.distinct()) {
-            val c = runCatching {
-                val conn = java.net.URL(u).openConnection() as java.net.HttpURLConnection
-                conn.connectTimeout = 6000; conn.readTimeout = 8000
-                val bytes = conn.inputStream.use { it.readBytes() }
-                cf.generateCertificates(bytes.inputStream()).filterIsInstance<java.security.cert.X509Certificate>()
-                    .firstOrNull { it.subjectX500Principal == cert.issuerX500Principal }
-            }.onFailure { Log.i("POLAPP", "tls issuer fetch $u: ${it.toString().take(100)}") }.getOrNull()
-            if (c != null) return c
-        }
-        return null
     }
 }
+
+private const val SECTIGO_ROOTS = """
+-----BEGIN CERTIFICATE-----
+MIICOjCCAcGgAwIBAgIQQvLM2htpN0RfFf51KBC49DAKBggqhkjOPQQDAzBfMQsw
+CQYDVQQGEwJHQjEYMBYGA1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQDEy1T
+ZWN0aWdvIFB1YmxpYyBTZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBFNDYwHhcN
+MjEwMzIyMDAwMDAwWhcNNDYwMzIxMjM1OTU5WjBfMQswCQYDVQQGEwJHQjEYMBYG
+A1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQDEy1TZWN0aWdvIFB1YmxpYyBT
+ZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBFNDYwdjAQBgcqhkjOPQIBBgUrgQQA
+IgNiAAR2+pmpbiDt+dd34wc7qNs9Xzjoq1WmVk/WSOrsfy2qw7LFeeyZYX8QeccC
+WvkEN/U0NSt3zn8gj1KjAIns1aeibVvjS5KToID1AZTc8GgHHs3u/iVStSBDHBv+
+6xnOQ6OjQjBAMB0GA1UdDgQWBBTRItpMWfFLXyY4qp3W7usNw/upYTAOBgNVHQ8B
+Af8EBAMCAYYwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAwNnADBkAjAn7qRa
+qCG76UeXlImldCBteU/IvZNeWBj7LRoAasm4PdCkT0RHlAFWovgzJQxC36oCMB3q
+4S6ILuH5px0CMk7yn2xVdOOurvulGu7t0vzCAxHrRVxgED1cf5kDW21USAGKcw==
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIFijCCA3KgAwIBAgIQdY39i658BwD6qSWn4cetFDANBgkqhkiG9w0BAQwFADBf
+MQswCQYDVQQGEwJHQjEYMBYGA1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQD
+Ey1TZWN0aWdvIFB1YmxpYyBTZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBSNDYw
+HhcNMjEwMzIyMDAwMDAwWhcNNDYwMzIxMjM1OTU5WjBfMQswCQYDVQQGEwJHQjEY
+MBYGA1UEChMPU2VjdGlnbyBMaW1pdGVkMTYwNAYDVQQDEy1TZWN0aWdvIFB1Ymxp
+YyBTZXJ2ZXIgQXV0aGVudGljYXRpb24gUm9vdCBSNDYwggIiMA0GCSqGSIb3DQEB
+AQUAA4ICDwAwggIKAoICAQCTvtU2UnXYASOgHEdCSe5jtrch/cSV1UgrJnwUUxDa
+ef0rty2k1Cz66jLdScK5vQ9IPXtamFSvnl0xdE8H/FAh3aTPaE8bEmNtJZlMKpnz
+SDBh+oF8HqcIStw+KxwfGExxqjWMrfhu6DtK2eWUAtaJhBOqbchPM8xQljeSM9xf
+iOefVNlI8JhD1mb9nxc4Q8UBUQvX4yMPFF1bFOdLvt30yNoDN9HWOaEhUTCDsG3X
+ME6WW5HwcCSrv0WBZEMNvSE6Lzzpng3LILVCJ8zab5vuZDCQOc2TZYEhMbUjUDM3
+IuM47fgxMMxF/mL50V0yeUKH32rMVhlATc6qu/m1dkmU8Sf4kaWD5QazYw6A3OAS
+VYCmO2a0OYctyPDQ0RTp5A1NDvZdV3LFOxxHVp3i1fuBYYzMTYCQNFu31xR13NgE
+SJ/AwSiItOkcyqex8Va3e0lMWeUgFaiEAin6OJRpmkkGj80feRQXEgyDet4fsZfu
++Zd4KKTIRJLpfSYFplhym3kT2BFfrsU4YjRosoYwjviQYZ4ybPUHNs2iTG7sijbt
+8uaZFURww3y8nDnAtOFr94MlI1fZEoDlSfB1D++N6xybVCi0ITz8fAr/73trdf+L
+HaAZBav6+CuBQug4urv7qv094PPK306Xlynt8xhW6aWWrL3DkJiy4Pmi1KZHQ3xt
+zwIDAQABo0IwQDAdBgNVHQ4EFgQUVnNYZJX5khqwEioEYnmhQBWIIUkwDgYDVR0P
+AQH/BAQDAgGGMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQEMBQADggIBAC9c
+mTz8Bl6MlC5w6tIyMY208FHVvArzZJ8HXtXBc2hkeqK5Duj5XYUtqDdFqij0lgVQ
+YKlJfp/imTYpE0RHap1VIDzYm/EDMrraQKFz6oOht0SmDpkBm+S8f74TlH7Kph52
+gDY9hAaLMyZlbcp+nv4fjFg4exqDsQ+8FxG75gbMY/qB8oFM2gsQa6H61SilzwZA
+Fv97fRheORKkU55+MkIQpiGRqRxOF3yEvJ+M0ejf5lG5Nkc/kLnHvALcWxxPDkjB
+JYOcCj+esQMzEhonrPcibCTRAUH4WAP+JWgiH5paPHxsnnVI84HxZmduTILA7rpX
+DhjvLpr3Etiga+kFpaHpaPi8TD8SHkXoUsCjvxInebnMMTzD9joiFgOgyY9mpFui
+TdaBJQbpdqQACj7LzTWb4OE4y2BThihCQRxEV+ioratF4yUQvNs+ZUH7G6aXD+u5
+dHn5HrwdVw1Hr8Mvn4dGp+smWg9WY7ViYG4A++MnESLn/pmPNPW56MORcr3Ywx65
+LvKRRFHQV80MNNVIIb/bE/FmJUNS0nAiNs2fxBx1IK1jcmMGDw4nztJqDby1ORrp
+0XZ60Vzk50lJLVU3aPAaOpg+VBeHVOmmJ1CJeyAvP/+/oYtKR5j/K3tJPsMpRmAY
+QqszKbrAKbkTidOIijlBO8n9pu0f9GBj39ItVQGL
+-----END CERTIFICATE-----
+"""
