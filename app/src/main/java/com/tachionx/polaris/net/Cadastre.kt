@@ -105,7 +105,8 @@ object Cadastre {
             r = ((r - (1 - al) * fr) / al).toInt().coerceIn(0, 255)
             g = ((g - (1 - al) * fg) / al).toInt().coerceIn(0, 255)
             b = ((b - (1 - al) * fb) / al).toInt().coerceIn(0, 255)
-            val a = (al * a0).toInt().coerceIn(0, 255)
+            // un po' più coprente: le linee sottili restano ben visibili anche su foto satellitare
+            val a = (al * a0 * 1.6f).toInt().coerceIn(0, 255)
             drawn++
             px[i] = if (!lightLines) (a shl 24) or (r shl 16) or (g shl 8) or b
             // su satellite o mappa scura: tratti scuri o grigi → giallo chiaro; i colori (acque, strade, fogli) restano ma più luminosi
@@ -184,10 +185,17 @@ object Cadastre {
         val d = 0.000004   // ~0,4 m: basta toccare la particella per trovarla
         val url = "$WFS?language=ita&SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=CP:CadastralParcel" +
             "&SRSNAME=urn:ogc:def:crs:EPSG::6706&BBOX=${f(ll.lat - d)},${f(ll.lon - d)},${f(ll.lat + d)},${f(ll.lon + d)}&COUNT=30"
-        val res = bytes(url)
-        val xml = String(res.second)
-        val ps = parseParcels(xml)
-        Log.i("POLAPP", "cadastre parcels at $ll: ${ps.size} (${res.second.size / 1024} kB)" + if (ps.isEmpty()) " " + xml.take(140).replace('\n', ' ') else "")
+        var xml = ""
+        var ps: List<Parcel> = emptyList()
+        // il servizio ammette poche richieste insieme: quando è al limite risponde con un errore e va semplicemente richiesto
+        for (attempt in 0 until 4) {
+            if (attempt > 0) kotlinx.coroutines.delay(900L * attempt)
+            val res = runCatching { bytes(url) }.getOrElse { if (attempt == 3) throw it else null } ?: continue
+            xml = String(res.second)
+            ps = parseParcels(xml)
+            Log.i("POLAPP", "cadastre parcels at $ll: ${ps.size} (${res.second.size / 1024} kB)" + if (ps.isEmpty()) " " + xml.take(300).replace('\n', ' ') else "")
+            if (ps.isNotEmpty() || xml.contains("FeatureCollection")) break
+        }
         if (ps.isEmpty() && !xml.contains("FeatureCollection")) throw IOException("catasto: risposta non valida")
         ps.firstOrNull { it.contains(ll) } ?: ps.minByOrNull { it.area }
     }
