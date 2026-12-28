@@ -30,7 +30,8 @@ tapText() {
   set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); adb shell log -t POLTEST "TAP $1 ok"
 }
 shot() { dismissAnr; adb shell log -t POLTEST "SHOT $1"; sleep 1; adb exec-out screencap -p > $OUT/$1.png; }
-deep() { adb shell am start -a android.intent.action.VIEW -d "$1" $PKG < /dev/null; }
+# l'indirizzo va tra apici anche per la shell del telefono, altrimenti "&" tronca i parametri
+deep() { adb shell "am start -a android.intent.action.VIEW -d '$1' $PKG" < /dev/null; }
 CX=540
 
 fix 45.0703 7.6869
