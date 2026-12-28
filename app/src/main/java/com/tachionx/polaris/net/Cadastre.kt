@@ -189,8 +189,14 @@ private class ChainCompletingTrustManager : javax.net.ssl.X509TrustManager {
     private val base = tmOf(null)
     private val extra: javax.net.ssl.X509TrustManager? = runCatching {
         val ks = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType()).apply { load(null, null) }
-        java.security.cert.CertificateFactory.getInstance("X.509").generateCertificates(SECTIGO_ROOTS.byteInputStream())
-            .forEachIndexed { i, c -> ks.setCertificateEntry("sectigo$i", c) }
+        val cf = java.security.cert.CertificateFactory.getInstance("X.509")
+        var n = 0
+        // ogni blocco viene decodificato da sé (il lettore di sistema non accetta righe vuote tra un certificato e l'altro)
+        Regex("-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", RegexOption.DOT_MATCHES_ALL).findAll(SECTIGO_ROOTS).forEach { m ->
+            val der = android.util.Base64.decode(m.groupValues[1], android.util.Base64.DEFAULT)
+            ks.setCertificateEntry("sectigo${n++}", cf.generateCertificate(der.inputStream()))
+        }
+        if (n == 0) throw IllegalStateException("no bundled roots")
         tmOf(ks)
     }.onFailure { Log.i("POLAPP", "cadastre extra roots $it") }.getOrNull()
     @Volatile private var logged = false
@@ -211,7 +217,7 @@ private class ChainCompletingTrustManager : javax.net.ssl.X509TrustManager {
     override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {
         try { base.checkServerTrusted(chain, authType); return } catch (e: java.security.cert.CertificateException) {
             val x = extra
-            if (x != null && runCatching { x.checkServerTrusted(chain, authType) }.isSuccess) {
+            if (x != null && runCatching { x.checkServerTrusted(chain, authType) }.onFailure { if (!logged) Log.i("POLAPP", "cadastre tls bundled roots: ${it.toString().take(140)}") }.isSuccess) {
                 if (!logged) { logged = true; Log.i("POLAPP", "cadastre tls: verified with bundled Sectigo root") }
                 return
             }

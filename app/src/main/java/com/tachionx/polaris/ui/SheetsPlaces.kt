@@ -393,10 +393,10 @@ fun LayersSheet(vm: MainVm) {
         }
         SectionTitle(tr("Sovrapposizioni", "Overlays"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            Pill(tr("Catasto", "Cadastre"), selected = p.cadastre, emoji = "📐") { vm.settings.update { it.copy(cadastre = !it.cadastre) } }
             Pill(tr("Autovelox", "Speed cameras"), selected = p.cameraAlerts, emoji = "📷") { vm.settings.update { it.copy(cameraAlerts = !it.cameraAlerts) } }
             Pill(tr("Segnali nautici", "Sea marks"), selected = p.seamarks, emoji = "⚓") { vm.settings.update { it.copy(seamarks = !it.seamarks) } }
             Pill(tr("Vista 3D", "3D view"), selected = p.tilt3d, emoji = "🧭") { vm.settings.update { it.copy(tilt3d = !it.tilt3d) } }
-            Pill(tr("Catasto", "Cadastre"), selected = p.cadastre, emoji = "📐") { vm.settings.update { it.copy(cadastre = !it.cadastre) } }
         }
         CadastreControls(vm)
         SectionTitle(tr("Offline", "Offline"))
