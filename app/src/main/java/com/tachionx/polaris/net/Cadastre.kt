@@ -46,6 +46,7 @@ object Cadastre {
         b.build()
     }
     @Volatile private var fullLayersOk = true
+    @Volatile private var wfsForm = 0
 
     fun inItaly(ll: LL) = ll.lat in 35.2..47.2 && ll.lon in 6.5..18.8
 
@@ -182,21 +183,35 @@ object Cadastre {
 
     /** La particella che contiene il punto (null se lì non ce n'è nessuna). */
     suspend fun parcelAt(ll: LL): Parcel? = withContext(Dispatchers.IO) {
-        val d = 0.000004   // ~0,4 m: basta toccare la particella per trovarla
-        val url = "$WFS?language=ita&SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=CP:CadastralParcel" +
-            "&SRSNAME=urn:ogc:def:crs:EPSG::6706&BBOX=${f(ll.lat - d)},${f(ll.lon - d)},${f(ll.lat + d)},${f(ll.lon + d)}&COUNT=30"
+        // Il servizio accetta solo richieste "per riquadro" e a volte ne rifiuta la forma o è al limite di richieste:
+        // si provano le forme note, ripartendo da quella che ha funzionato l'ultima volta.
+        fun box(d: Double, latFirst: Boolean) = if (latFirst) "${f(ll.lat - d)},${f(ll.lon - d)},${f(ll.lat + d)},${f(ll.lon + d)}"
+            else "${f(ll.lon - d)},${f(ll.lat - d)},${f(ll.lon + d)},${f(ll.lat + d)}"
+        val forms = listOf(
+            "$WFS?language=ita&SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=CP:CadastralParcel&SRSNAME=urn:ogc:def:crs:EPSG::6706&BBOX=${box(0.000004, true)}&COUNT=30",
+            "$WFS?language=ita&SERVICE=WFS&VERSION=2.0.0&TYPENAMES=CP:CadastralParcel&SRSNAME=urn:ogc:def:crs:EPSG::6706&BBOX=${box(0.00003, true)}&REQUEST=GetFeature&COUNT=100",
+            "$WFS?SERVICE=WFS&VERSION=1.1.0&REQUEST=GetFeature&TYPENAME=CP:CadastralParcel&SRSNAME=EPSG:6706&BBOX=${box(0.00003, true)}&MAXFEATURES=50",
+            "$WFS?SERVICE=WFS&VERSION=1.1.0&REQUEST=GetFeature&TYPENAME=CP:CadastralParcel&SRSNAME=EPSG:6706&BBOX=${box(0.00003, false)}&MAXFEATURES=50",
+        )
         var xml = ""
         var ps: List<Parcel> = emptyList()
-        // il servizio ammette poche richieste insieme: quando è al limite risponde con un errore e va semplicemente richiesto
-        for (attempt in 0 until 4) {
-            if (attempt > 0) kotlinx.coroutines.delay(900L * attempt)
-            val res = runCatching { bytes(url) }.getOrElse { if (attempt == 3) throw it else null } ?: continue
-            xml = String(res.second)
-            ps = parseParcels(xml)
-            Log.i("POLAPP", "cadastre parcels at $ll: ${ps.size} (${res.second.size / 1024} kB)" + if (ps.isEmpty()) " " + xml.take(300).replace('\n', ' ') else "")
-            if (ps.isNotEmpty() || xml.contains("FeatureCollection")) break
+        var ok = false
+        var last: Exception? = null
+        loop@ for (round in 0 until 2) {
+            for (k in forms.indices) {
+                val idx = (wfsForm + k) % forms.size
+                try {
+                    val res = bytes(forms[idx])
+                    xml = String(res.second)
+                    ps = parseParcels(xml)
+                    Log.i("POLAPP", "cadastre parcels at $ll (form $idx): ${ps.size} (${res.second.size / 1024} kB)" + if (ps.isEmpty()) " " + xml.take(260).replace('\n', ' ') else "")
+                    if (ps.isNotEmpty() || xml.contains("FeatureCollection")) { ok = true; wfsForm = idx; break@loop }
+                } catch (e: IOException) { last = e; Log.i("POLAPP", "cadastre parcels form $idx: ${e.toString().take(120)}") }
+                kotlinx.coroutines.delay(500)
+            }
+            kotlinx.coroutines.delay(1500)
         }
-        if (ps.isEmpty() && !xml.contains("FeatureCollection")) throw IOException("catasto: risposta non valida")
+        if (!ok) throw last ?: IOException("catasto: risposta non valida")
         ps.firstOrNull { it.contains(ll) } ?: ps.minByOrNull { it.area }
     }
 }
