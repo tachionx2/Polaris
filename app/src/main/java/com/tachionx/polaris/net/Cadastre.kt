@@ -204,12 +204,14 @@ private class ChainCompletingTrustManager : javax.net.ssl.X509TrustManager {
 
     private fun tryBoth(chain: Array<java.security.cert.X509Certificate>, authType: String): Boolean {
         if (runCatching { base.checkServerTrusted(chain, authType) }.isSuccess) return true
-        return extra != null && runCatching { extra.checkServerTrusted(chain, authType) }.isSuccess
+        val x = extra ?: return false
+        return runCatching { x.checkServerTrusted(chain, authType) }.isSuccess
     }
 
     override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {
         try { base.checkServerTrusted(chain, authType); return } catch (e: java.security.cert.CertificateException) {
-            if (extra != null && runCatching { extra.checkServerTrusted(chain, authType) }.isSuccess) {
+            val x = extra
+            if (x != null && runCatching { x.checkServerTrusted(chain, authType) }.isSuccess) {
                 if (!logged) { logged = true; Log.i("POLAPP", "cadastre tls: verified with bundled Sectigo root") }
                 return
             }
