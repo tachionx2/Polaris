@@ -86,6 +86,10 @@ trails_test() {
   shot X3b_trails_city
   deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=17.2\&layer=HYBRID"; sleep 14
   shot X3c_hybrid_close
+  deep "polaris://cadastre?on=0\&ll=45.0628,7.6787\&z=15.2\&layer=HYBRID"; sleep 12
+  shot X3d_hybrid_city
+  deep "polaris://cadastre?on=0\&ll=45.0500,7.7000\&z=11.5\&layer=HYBRID"; sleep 12
+  shot X3e_hybrid_far
   deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=15.6\&layer=TRAILS"; sleep 6
   deep "polaris://sheet?name=LAYERS"; sleep 3
   shot X4_trails_layers

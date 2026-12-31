@@ -22,7 +22,6 @@ object MapStyles {
 
     private const val ESRI_SAT = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
     private const val TOPO = "https://tile.opentopomap.org/{z}/{x}/{y}.png"
-    private const val LABELS = "https://basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png"
     private const val SEAMARKS = "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png"
 
     private var cacheDir: File? = null
@@ -43,7 +42,7 @@ object MapStyles {
         val base = when (layer) {
             MapLayer.STREET -> tintedVector(dark)
             MapLayer.SATELLITE -> raster(listOf("sat" to ESRI_SAT), 19, "© Esri, Maxar, Earthstar")
-            MapLayer.HYBRID -> raster(listOf("sat" to ESRI_SAT, "lbl" to LABELS), 19, "© Esri · © CARTO · © OpenStreetMap")
+            MapLayer.HYBRID -> hybrid()
             MapLayer.TRAILS -> trails()
             MapLayer.TOPO -> raster(listOf("topo" to TOPO), 17, "© OpenTopoMap (CC-BY-SA) · © OpenStreetMap")
         }
@@ -110,6 +109,18 @@ object MapStyles {
         layers.getJSONObject(layers.length() - 1).getJSONArray("filter").put(sub("in", urban))
         vectorLabels(o, "roads")
         return o.put("name", "polaris-trails").toString()
+    }
+
+    /**
+     * Satellite con i nomi sopra. I nomi erano immagini già pronte del fornitore, che ora le distribuisce con la
+     * scritta "API KEY REQUIRED" in filigrana: vengono scritti dall'app a partire dai dati vettoriali, come nella
+     * mappa "Satellite + sentieri" (senza disegnare le strade).
+     */
+    private fun hybrid(): String {
+        val o = JSONObject(raster(listOf("sat" to ESRI_SAT), 19, "© Esri, Maxar, Earthstar · © CARTO · © OpenStreetMap"))
+        o.getJSONObject("sources").put("roads", JSONObject().put("type", "vector").put("url", CARTO_VECTOR))
+        vectorLabels(o, "roads")
+        return o.put("name", "polaris-hybrid").toString()
     }
 
     private const val CARTO_GLYPHS = "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf"
