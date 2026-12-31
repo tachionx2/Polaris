@@ -258,9 +258,9 @@ class MainActivity : ComponentActivity() {
             // prova: apre la scheda del primo luogo "automatico" visibile e registra quanti ce ne sono, per tipo
             "autopoitest" -> vm.map?.let { m ->
                 val (w, h) = m.viewSize()
-                val fs = m.map.queryRenderedFeatures(android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat()), "auto-poi-main", "auto-poi")
+                val fs = m.map.queryRenderedFeatures(android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat()), "auto-poi-main", "auto-poi", "auto-poi-other")
                 android.util.Log.i("POLAPP", "autopois debug " + m.autoPoiDebug())
-                android.util.Log.i("POLAPP", "autopois visible=" + fs.size + " " + fs.groupingBy { runCatching { it.getStringProperty("class") }.getOrNull() ?: "?" }.eachCount())
+                android.util.Log.i("POLAPP", "autopois visible=" + fs.size)
                 m.autoPoiAt(android.graphics.PointF(w / 2f, h / 2f))?.let { vm.showPlace(it) }
                     ?: fs.firstOrNull()?.let { f -> (f.geometry() as? org.maplibre.geojson.Point)?.let { g -> m.autoPoiAt(m.map.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(g.latitude(), g.longitude()))) } }?.let { vm.showPlace(it) }
             }

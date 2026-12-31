@@ -37,7 +37,7 @@ object AutoPois {
         Kind("place_of_worship", "⛪", FAITH, "Luogo di culto", "Place of worship", main = true),
         Kind("museum", "🏛", CULTURE, "Museo", "Museum", main = true),
         Kind("castle", "🏰", CULTURE, "Castello", "Castle", main = true),
-        Kind("attraction", "⭐", CULTURE, "Attrazione", "Attraction", main = true, osm = listOf("attraction", "viewpoint", "monument", "memorial")),
+        Kind("attraction", "⭐", CULTURE, "Attrazione", "Attraction", main = true, osm = listOf("attraction", "viewpoint")),
         Kind("town_hall", "🏛", SERVICE, "Municipio", "Town hall", main = true, osm = listOf("townhall")),
         Kind("college", "🎓", SERVICE, "Università", "University", main = true, osm = listOf("university", "college")),
         Kind("harbor", "⚓", MOVE, "Porto", "Harbour", main = true, osm = listOf("marina", "ferry_terminal", "harbour")),
@@ -49,12 +49,12 @@ object AutoPois {
         Kind("bar", "🍸", FOOD, "Bar", "Bar"),
         Kind("beer", "🍺", FOOD, "Pub", "Pub", osm = listOf("pub", "biergarten")),
         Kind("ice_cream", "🍦", FOOD, "Gelateria", "Ice cream"),
-        Kind("bakery", "🥐", FOOD, "Panetteria", "Bakery"),
+        Kind("bakery", "🥐", FOOD, "Panetteria", "Bakery", osm = listOf("bakery", "pastry")),
         Kind("pharmacy", "💊", HEALTH, "Farmacia", "Pharmacy"),
         Kind("doctors", "🩺", HEALTH, "Medico", "Doctor"),
         Kind("dentist", "🦷", HEALTH, "Dentista", "Dentist"),
         Kind("veterinary", "🐾", HEALTH, "Veterinario", "Vet"),
-        Kind("shop", "🛍", SHOP, "Negozio", "Shop", osm = listOf("department_store", "mall", "books", "electronics", "hardware", "doityourself", "furniture", "florist", "jewelry", "optician", "shoes", "sports", "toys", "gift", "beauty", "hairdresser", "butcher", "greengrocer", "mobile_phone", "computer", "stationery", "kiosk", "newsagent", "tobacco", "chemist", "cosmetics", "pet", "garden_centre", "variety_store", "marketplace", "shop")),
+        Kind("shop", "🛍", SHOP, "Negozio", "Shop", osm = listOf("department_store", "mall", "books", "electronics", "hardware", "doityourself", "furniture", "florist", "jewelry", "optician", "shoes", "sports", "toys", "gift", "beauty", "hairdresser", "butcher", "greengrocer", "mobile_phone", "computer", "stationery", "kiosk", "newsagent", "tobacco", "chemist", "cosmetics", "pet", "garden_centre", "variety_store", "marketplace", "shop", "antiques", "houseware", "perfumery", "bag", "art", "music", "photo", "outdoor", "second_hand", "copyshop", "travel_agency", "confectionery", "chocolate", "deli", "seafood", "cheese", "tea", "coffee")),
         Kind("grocery", "🛒", SHOP, "Alimentari", "Grocery", osm = listOf("supermarket", "grocery", "convenience")),
         Kind("clothing_store", "👕", SHOP, "Abbigliamento", "Clothing", osm = listOf("clothes", "fashion", "boutique")),
         Kind("alcohol_shop", "🍷", SHOP, "Enoteca", "Wine shop", osm = listOf("alcohol", "wine")),
@@ -71,8 +71,8 @@ object AutoPois {
         Kind("cinema", "🎬", CULTURE, "Cinema", "Cinema"),
         Kind("theatre", "🎭", CULTURE, "Teatro", "Theatre"),
         Kind("art_gallery", "🖼", CULTURE, "Galleria d'arte", "Art gallery", osm = listOf("gallery", "arts_centre")),
-        Kind("music", "🎵", CULTURE, "Musica", "Music", osm = listOf("nightclub", "music")),
-        Kind("bus", "🚌", MOVE, "Fermata", "Stop", osm = listOf("bus_stop", "bus_station")),
+        Kind("music", "🎵", CULTURE, "Musica", "Music", osm = listOf("nightclub")),
+        Kind("bus", "🚌", MOVE, "Fermata", "Stop", osm = listOf("bus_stop", "bus_station", "tram_stop")),
         Kind("parking", "🅿️", MOVE, "Parcheggio", "Parking"),
         Kind("swimming", "🏊", OUT, "Piscina", "Swimming", osm = listOf("swimming_pool", "water_park")),
         Kind("golf", "⛳", OUT, "Golf", "Golf", osm = listOf("golf_course")),
@@ -86,7 +86,10 @@ object AutoPois {
     /** Già scritti dalla mappa stessa (aree) o inutili come icona. */
     val hidden = listOf("park", "cemetery", "stadium", "entrance", "garden", "forest", "nature_reserve", "wood", "waste_basket", "bollard", "gate",
         "lift_gate", "sally_port", "bicycle_parking", "recycling", "telephone", "bench", "information", "shelter", "dog_park", "office",
-        "motorcycle_parking", "parking_space", "vending_machine", "post_box", "fountain", "picnic_table", "street_lamp", "tree", "platform")
+        "motorcycle_parking", "parking_space", "vending_machine", "post_box", "fountain", "picnic_table", "street_lamp", "tree", "platform",
+        "crossing", "tram_level_crossing", "tram_crossing", "railway_crossing", "level_crossing", "traffic_signals", "switch", "signal", "give_way",
+        "stop", "chair", "table", "parking_entrance", "pedestrian", "administrative", "place", "tomb", "buffer_stop", "turning_circle",
+        "mini_roundabout", "speed_camera", "motorway_junction", "elevator", "steps", "subway_entrance", "clock", "hunting_stand", "surveillance")
 
     const val OTHER = "ap-other"
     fun image(cls: String) = "ap-$cls"
