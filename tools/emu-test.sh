@@ -82,6 +82,11 @@ trails_test() {
   shot X2_trails_close
   deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=13.2\&layer=TRAILS"; sleep 12
   shot X3_trails_far
+  deep "polaris://cadastre?on=0\&ll=45.0628,7.6787\&z=15.2\&layer=TRAILS"; sleep 14
+  shot X3b_trails_city
+  deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=17.2\&layer=HYBRID"; sleep 14
+  shot X3c_hybrid_close
+  deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=15.6\&layer=TRAILS"; sleep 6
   deep "polaris://sheet?name=LAYERS"; sleep 3
   shot X4_trails_layers
   adb shell input keyevent 4 < /dev/null; sleep 2

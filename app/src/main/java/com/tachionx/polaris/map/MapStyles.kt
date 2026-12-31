@@ -73,7 +73,6 @@ object MapStyles {
         val o = JSONObject(raster(listOf("sat" to ESRI_SAT), 19, "© Esri, Maxar, Earthstar · © CARTO · © OpenStreetMap"))
         val src = o.getJSONObject("sources")
         src.put("roads", JSONObject().put("type", "vector").put("url", CARTO_VECTOR))
-        src.put("lbl", JSONObject().put("type", "raster").put("tiles", JSONArray().put(LABELS)).put("tileSize", 256).put("maxzoom", 19))
         val layers = o.getJSONArray("layers")
         fun width(vararg stops: Double) = JSONArray().put("interpolate").put(JSONArray().put("linear")).put(JSONArray().put("zoom")).also { a -> stops.forEach { a.put(it) } }
         fun line(id: String, classes: List<String>, color: String, opacity: Double, minZoom: Int, w: JSONArray, dash: List<Double>? = null, round: Boolean = true) {
@@ -98,8 +97,37 @@ object MapStyles {
         line("tr-track", listOf("track"), "#ff7a00", 1.0, 11, width(11.0, 1.0, 15.0, 2.4, 19.0, 4.2))
         // sentieri, mulattiere, percorsi pedonali e ciclabili: giallo acceso tratteggiato
         line("tr-path", listOf("path"), "#ffea00", 1.0, 11, width(11.0, 0.9, 15.0, 2.0, 19.0, 3.4), dash = listOf(2.2, 1.4), round = false)
-        layers.put(JSONObject().put("id", "lbl").put("type", "raster").put("source", "lbl"))
+        vectorLabels(o, "roads")
         return o.put("name", "polaris-trails").toString()
+    }
+
+    private const val CARTO_GLYPHS = "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf"
+    private val FONT_REGULAR = listOf("Montserrat Regular", "Open Sans Regular", "Noto Sans Regular", "HanWangHeiLight Regular", "NanumBarunGothic Regular")
+    private val FONT_MEDIUM = listOf("Montserrat Medium", "Open Sans Bold", "Noto Sans Regular", "HanWangHeiLight Regular", "NanumBarunGothic Regular")
+
+    /** Nomi (località, strade, cime) presi dai dati vettoriali e scritti in bianco con bordo scuro, leggibili sulla foto. */
+    private fun vectorLabels(o: JSONObject, source: String) {
+        o.put("glyphs", CARTO_GLYPHS)
+        val layers = o.getJSONArray("layers")
+        fun arr(l: List<Any>) = JSONArray().also { a -> l.forEach { a.put(it) } }
+        fun label(id: String, sourceLayer: String, filter: JSONArray?, minZoom: Int, maxZoom: Int?, font: List<String>, size: JSONArray, alongLine: Boolean = false) {
+            val layout = JSONObject().put("text-field", "{name}").put("text-font", arr(font)).put("text-size", size).put("text-max-width", 8)
+            if (alongLine) layout.put("symbol-placement", "line").put("symbol-spacing", 320) else layout.put("text-padding", 4)
+            val l = JSONObject().put("id", id).put("type", "symbol").put("source", source).put("source-layer", sourceLayer).put("minzoom", minZoom)
+                .put("layout", layout)
+                .put("paint", JSONObject().put("text-color", "#ffffff").put("text-halo-color", "rgba(20,16,12,0.88)").put("text-halo-width", 1.6))
+            if (maxZoom != null) l.put("maxzoom", maxZoom)
+            if (filter != null) l.put("filter", filter)
+            layers.put(l)
+        }
+        fun size(vararg stops: Double) = JSONArray().put("interpolate").put(JSONArray().put("linear")).put(JSONArray().put("zoom")).also { a -> stops.forEach { a.put(it) } }
+        fun classes(vararg c: String) = JSONArray().put("in").put("class").also { f -> c.forEach { f.put(it) } }
+        label("lb-road", "transportation_name", null, 14, null, FONT_REGULAR, size(14.0, 10.5, 18.0, 13.0), alongLine = true)
+        label("lb-peak", "mountain_peak", null, 11, null, FONT_REGULAR, size(11.0, 10.5, 16.0, 13.0))
+        label("lb-small", "place", classes("hamlet", "neighbourhood", "suburb", "isolated_dwelling"), 12, null, FONT_REGULAR, size(12.0, 11.0, 16.0, 14.0))
+        label("lb-village", "place", classes("village"), 10, null, FONT_MEDIUM, size(10.0, 11.0, 16.0, 16.0))
+        label("lb-town", "place", classes("town"), 7, 16, FONT_MEDIUM, size(7.0, 11.0, 14.0, 17.0))
+        label("lb-city", "place", classes("city"), 4, 15, FONT_MEDIUM, size(4.0, 11.0, 12.0, 20.0))
     }
 
     private fun addRaster(styleJson: String, id: String, url: String, maxZoom: Int): String {
