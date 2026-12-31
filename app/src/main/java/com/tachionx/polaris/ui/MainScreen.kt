@@ -260,7 +260,7 @@ fun MainScreen(vm: MainVm) {
     // Catasto: si aggiorna quando si accende, quando cambia la base (linee chiare su satellite o tema scuro) e con l'opacità
     LaunchedEffect(ready, p.cadastre, p.layer, dark) {
         if (!ready) return@LaunchedEffect
-        vm.survey.lightLines = dark || p.layer == MapLayer.SATELLITE || p.layer == MapLayer.HYBRID
+        vm.survey.lightLines = dark || p.layer == MapLayer.SATELLITE || p.layer == MapLayer.HYBRID || p.layer == MapLayer.TRAILS
         vm.survey.onCamera(force = true)
     }
     LaunchedEffect(ready, p.cadastreOpacity) { vm.map?.setCadastreOpacity(p.cadastreOpacity / 100f) }

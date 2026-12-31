@@ -44,6 +44,7 @@ object MapStyles {
             MapLayer.STREET -> tintedVector(dark)
             MapLayer.SATELLITE -> raster(listOf("sat" to ESRI_SAT), 19, "© Esri, Maxar, Earthstar")
             MapLayer.HYBRID -> raster(listOf("sat" to ESRI_SAT, "lbl" to LABELS), 19, "© Esri · © CARTO · © OpenStreetMap")
+            MapLayer.TRAILS -> trails()
             MapLayer.TOPO -> raster(listOf("topo" to TOPO), 17, "© OpenTopoMap (CC-BY-SA) · © OpenStreetMap")
         }
         if (!seamarks) base else addRaster(base, "seamarks", SEAMARKS, 18)
@@ -59,6 +60,46 @@ object MapStyles {
             layers.put(JSONObject().put("id", id).put("type", "raster").put("source", id))
         }
         return JSONObject().put("version", 8).put("name", "polaris-raster").put("sources", src).put("layers", layers).toString()
+    }
+
+    private const val CARTO_VECTOR = "https://tiles.basemaps.cartocdn.com/vector/carto.streets/v1/tiles.json"
+
+    /**
+     * Satellite con sopra la rete di strade e sentieri di OpenStreetMap (gli stessi dati della mappa stradale),
+     * in colori che risaltano sulla foto: sentieri e mulattiere in giallo acceso tratteggiato, sterrate in arancione,
+     * strade in chiaro. Sopra a tutto i nomi, come nella mappa ibrida.
+     */
+    private fun trails(): String {
+        val o = JSONObject(raster(listOf("sat" to ESRI_SAT), 19, "© Esri, Maxar, Earthstar · © CARTO · © OpenStreetMap"))
+        val src = o.getJSONObject("sources")
+        src.put("roads", JSONObject().put("type", "vector").put("url", CARTO_VECTOR))
+        src.put("lbl", JSONObject().put("type", "raster").put("tiles", JSONArray().put(LABELS)).put("tileSize", 256).put("maxzoom", 19))
+        val layers = o.getJSONArray("layers")
+        fun width(vararg stops: Double) = JSONArray().put("interpolate").put(JSONArray().put("linear")).put(JSONArray().put("zoom")).also { a -> stops.forEach { a.put(it) } }
+        fun line(id: String, classes: List<String>, color: String, opacity: Double, minZoom: Int, w: JSONArray, dash: List<Double>? = null, round: Boolean = true) {
+            val filter = JSONArray().put("all").put(JSONArray().put("==").put("\$type").put("LineString"))
+                .put(JSONArray().put("in").put("class").also { f -> classes.forEach { f.put(it) } })
+            val paint = JSONObject().put("line-color", color).put("line-opacity", opacity).put("line-width", w)
+            if (dash != null) paint.put("line-dasharray", JSONArray().also { d -> dash.forEach { d.put(it) } })
+            layers.put(JSONObject().put("id", id).put("type", "line").put("source", "roads").put("source-layer", "transportation")
+                .put("minzoom", minZoom).put("filter", filter)
+                .put("layout", JSONObject().put("line-join", "round").put("line-cap", if (round) "round" else "butt")).put("paint", paint))
+        }
+        val main = listOf("motorway", "trunk", "primary", "secondary", "tertiary")
+        val small = listOf("minor", "service")
+        // bordo scuro sotto ogni tratto: lo stacca dalla foto qualunque sia il colore del terreno
+        line("tr-main-case", main, "#1b1714", 0.45, 6, width(6.0, 1.6, 12.0, 3.2, 16.0, 7.0, 19.0, 13.0))
+        line("tr-small-case", small, "#1b1714", 0.40, 12, width(12.0, 1.4, 16.0, 4.4, 19.0, 9.0))
+        line("tr-track-case", listOf("track"), "#1b1714", 0.55, 11, width(11.0, 2.0, 15.0, 4.0, 19.0, 6.5))
+        line("tr-path-case", listOf("path"), "#1b1714", 0.55, 11, width(11.0, 1.8, 15.0, 3.6, 19.0, 5.6))
+        line("tr-main", main, "#fff1a8", 0.80, 6, width(6.0, 0.7, 12.0, 1.8, 16.0, 4.6, 19.0, 9.5))
+        line("tr-small", small, "#ffffff", 0.70, 12, width(12.0, 0.6, 16.0, 2.4, 19.0, 6.0))
+        // sterrate e carrarecce: arancione pieno
+        line("tr-track", listOf("track"), "#ff7a00", 1.0, 11, width(11.0, 1.0, 15.0, 2.4, 19.0, 4.2))
+        // sentieri, mulattiere, percorsi pedonali e ciclabili: giallo acceso tratteggiato
+        line("tr-path", listOf("path"), "#ffea00", 1.0, 11, width(11.0, 0.9, 15.0, 2.0, 19.0, 3.4), dash = listOf(2.2, 1.4), round = false)
+        layers.put(JSONObject().put("id", "lbl").put("type", "raster").put("source", "lbl"))
+        return o.put("name", "polaris-trails").toString()
     }
 
     private fun addRaster(styleJson: String, id: String, url: String, maxZoom: Int): String {

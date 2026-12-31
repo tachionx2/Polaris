@@ -386,7 +386,7 @@ fun LayersSheet(vm: MainVm) {
         SectionTitle(tr("Tipo", "Type"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             MapLayer.entries.forEach { l ->
-                Pill(l.label, selected = p.layer == l, emoji = when (l) { MapLayer.STREET -> "🛣️"; MapLayer.SATELLITE -> "🛰️"; MapLayer.HYBRID -> "🗺️"; MapLayer.TOPO -> "⛰️" }) {
+                Pill(l.label, selected = p.layer == l, emoji = when (l) { MapLayer.STREET -> "🛣️"; MapLayer.SATELLITE -> "🛰️"; MapLayer.HYBRID -> "🗺️"; MapLayer.TRAILS -> "🥾"; MapLayer.TOPO -> "⛰️" }) {
                     vm.settings.update { it.copy(layer = l) }
                 }
             }

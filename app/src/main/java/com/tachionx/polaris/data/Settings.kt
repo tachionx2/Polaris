@@ -20,7 +20,9 @@ enum class ThemeMode(private val it: String, private val en: String) {
     val label get() = tr(it, en)
 }
 enum class MapLayer(private val it: String, private val en: String) {
-    STREET("Stradale", "Road"), SATELLITE("Satellite", "Satellite"), HYBRID("Ibrida", "Hybrid"), TOPO("Topografica / rilievo", "Topographic / relief");
+    STREET("Stradale", "Road"), SATELLITE("Satellite", "Satellite"), HYBRID("Ibrida", "Hybrid"),
+    /** Foto satellitare con sopra strade, sterrate e sentieri in colori vivaci. */
+    TRAILS("Satellite + sentieri", "Satellite + trails"), TOPO("Topografica / rilievo", "Topographic / relief");
     val label get() = tr(it, en)
 }
 enum class Fuel(private val it: String, private val en: String, val unit: String) {

@@ -74,6 +74,28 @@ survey_test() {
   fix 45.0705 7.6870; sleep 5
   shot S13_clean
 }
+# satellite + sentieri: collina di Torino (sentieri e sterrate), poi una zona con strade
+trails_test() {
+  deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=15.6\&layer=TRAILS"; sleep 25
+  shot X1_trails_hill
+  deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=17.2\&layer=TRAILS"; sleep 12
+  shot X2_trails_close
+  deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=13.2\&layer=TRAILS"; sleep 12
+  shot X3_trails_far
+  deep "polaris://sheet?name=LAYERS"; sleep 3
+  shot X4_trails_layers
+  adb shell input keyevent 4 < /dev/null; sleep 2
+  deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=15.6\&layer=TOPO"; sleep 15
+  shot X5_topo_same_place
+  deep "polaris://cadastre?on=0\&ll=45.0705,7.6870\&z=15.5\&layer=STREET"; sleep 8
+  shot X6_clean
+}
+if [ -f tools/emu-trails ]; then
+  trails_test
+  adb logcat -d > $OUT/logcat.txt
+  grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
+  exit 0
+fi
 if [ -f tools/emu-survey ]; then
   survey_test
   adb logcat -d > $OUT/logcat.txt
@@ -370,6 +392,7 @@ shot 10e_after_arrival
 # misure e catasto in coda alla prova completa
 deep "polaris://end"; sleep 3
 survey_test
+trails_test
 adb logcat -d > $OUT/logcat.txt
 grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
 echo "--- errori ---"; cat $OUT/errors.txt
