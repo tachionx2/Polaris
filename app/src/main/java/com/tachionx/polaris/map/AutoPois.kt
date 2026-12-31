@@ -11,7 +11,11 @@ import com.tachionx.polaris.data.tr
  * Qui: quali tipi si mostrano, con che simbolo e colore, e i disegni delle icone.
  */
 object AutoPois {
-    class Kind(val cls: String, val emoji: String, val color: Int, val it: String, val en: String, val main: Boolean = false)
+    /**
+     * [cls]: nome del tipo nei dati "OpenMapTiles" (satellite con nomi / con sentieri); [osm]: valori equivalenti nei dati
+     * della mappa stradale, che usano direttamente le voci di OpenStreetMap.
+     */
+    class Kind(val cls: String, val emoji: String, val color: Int, val it: String, val en: String, val main: Boolean = false, val osm: List<String> = listOf(cls))
 
     private const val FOOD = 0xFFF57C00.toInt()
     private const val HEALTH = 0xFFE53935.toInt()
@@ -26,63 +30,67 @@ object AutoPois {
 
     /** "main": tipi che conviene vedere già da più lontano. */
     val kinds = listOf(
-        Kind("hospital", "🏥", HEALTH, "Ospedale", "Hospital", main = true),
+        Kind("hospital", "🏥", HEALTH, "Ospedale", "Hospital", main = true, osm = listOf("hospital", "clinic")),
         Kind("fuel", "⛽", FUEL, "Distributore", "Fuel station", main = true),
-        Kind("lodging", "🛏", SLEEP, "Albergo", "Lodging", main = true),
-        Kind("railway", "🚆", MOVE, "Stazione", "Station", main = true),
+        Kind("lodging", "🛏", SLEEP, "Albergo", "Lodging", main = true, osm = listOf("hotel", "motel", "hostel", "guest_house", "alpine_hut", "chalet")),
+        Kind("railway", "🚆", MOVE, "Stazione", "Station", main = true, osm = listOf("station", "train_station", "halt")),
         Kind("place_of_worship", "⛪", FAITH, "Luogo di culto", "Place of worship", main = true),
         Kind("museum", "🏛", CULTURE, "Museo", "Museum", main = true),
         Kind("castle", "🏰", CULTURE, "Castello", "Castle", main = true),
-        Kind("attraction", "⭐", CULTURE, "Attrazione", "Attraction", main = true),
-        Kind("town_hall", "🏛", SERVICE, "Municipio", "Town hall", main = true),
-        Kind("college", "🎓", SERVICE, "Università", "University", main = true),
-        Kind("harbor", "⚓", MOVE, "Porto", "Harbour", main = true),
-        Kind("aerialway", "🚡", MOVE, "Impianto di risalita", "Lift", main = true),
-        Kind("campsite", "⛺", OUT, "Campeggio", "Campsite", main = true),
+        Kind("attraction", "⭐", CULTURE, "Attrazione", "Attraction", main = true, osm = listOf("attraction", "viewpoint", "monument", "memorial")),
+        Kind("town_hall", "🏛", SERVICE, "Municipio", "Town hall", main = true, osm = listOf("townhall")),
+        Kind("college", "🎓", SERVICE, "Università", "University", main = true, osm = listOf("university", "college")),
+        Kind("harbor", "⚓", MOVE, "Porto", "Harbour", main = true, osm = listOf("marina", "ferry_terminal", "harbour")),
+        Kind("aerialway", "🚡", MOVE, "Impianto di risalita", "Lift", main = true, osm = listOf("aerialway", "cable_car", "gondola", "chair_lift")),
+        Kind("campsite", "⛺", OUT, "Campeggio", "Campsite", main = true, osm = listOf("camp_site", "caravan_site")),
         Kind("restaurant", "🍴", FOOD, "Ristorante", "Restaurant"),
-        Kind("fast_food", "🍔", FOOD, "Fast food", "Fast food"),
+        Kind("fast_food", "🍔", FOOD, "Fast food", "Fast food", osm = listOf("fast_food", "food_court")),
         Kind("cafe", "☕", FOOD, "Bar / caffè", "Café"),
         Kind("bar", "🍸", FOOD, "Bar", "Bar"),
-        Kind("beer", "🍺", FOOD, "Pub", "Pub"),
+        Kind("beer", "🍺", FOOD, "Pub", "Pub", osm = listOf("pub", "biergarten")),
         Kind("ice_cream", "🍦", FOOD, "Gelateria", "Ice cream"),
         Kind("bakery", "🥐", FOOD, "Panetteria", "Bakery"),
         Kind("pharmacy", "💊", HEALTH, "Farmacia", "Pharmacy"),
         Kind("doctors", "🩺", HEALTH, "Medico", "Doctor"),
         Kind("dentist", "🦷", HEALTH, "Dentista", "Dentist"),
         Kind("veterinary", "🐾", HEALTH, "Veterinario", "Vet"),
-        Kind("shop", "🛍", SHOP, "Negozio", "Shop"),
-        Kind("grocery", "🛒", SHOP, "Alimentari", "Grocery"),
-        Kind("clothing_store", "👕", SHOP, "Abbigliamento", "Clothing"),
-        Kind("alcohol_shop", "🍷", SHOP, "Enoteca", "Wine shop"),
-        Kind("laundry", "🧺", SHOP, "Lavanderia", "Laundry"),
-        Kind("car", "🔧", SHOP, "Auto e officine", "Car services"),
+        Kind("shop", "🛍", SHOP, "Negozio", "Shop", osm = listOf("department_store", "mall", "books", "electronics", "hardware", "doityourself", "furniture", "florist", "jewelry", "optician", "shoes", "sports", "toys", "gift", "beauty", "hairdresser", "butcher", "greengrocer", "mobile_phone", "computer", "stationery", "kiosk", "newsagent", "tobacco", "chemist", "cosmetics", "pet", "garden_centre", "variety_store", "marketplace", "shop")),
+        Kind("grocery", "🛒", SHOP, "Alimentari", "Grocery", osm = listOf("supermarket", "grocery", "convenience")),
+        Kind("clothing_store", "👕", SHOP, "Abbigliamento", "Clothing", osm = listOf("clothes", "fashion", "boutique")),
+        Kind("alcohol_shop", "🍷", SHOP, "Enoteca", "Wine shop", osm = listOf("alcohol", "wine")),
+        Kind("laundry", "🧺", SHOP, "Lavanderia", "Laundry", osm = listOf("laundry", "dry_cleaning")),
+        Kind("car", "🔧", SHOP, "Auto e officine", "Car services", osm = listOf("car_repair", "car", "car_wash", "car_parts", "tyres")),
         Kind("bicycle", "🚲", SHOP, "Biciclette", "Bicycles"),
         Kind("bank", "🏦", SERVICE, "Banca", "Bank"),
         Kind("atm", "🏧", SERVICE, "Bancomat", "ATM"),
-        Kind("post", "✉️", SERVICE, "Poste", "Post office"),
-        Kind("school", "🏫", SERVICE, "Scuola", "School"),
+        Kind("post", "✉️", SERVICE, "Poste", "Post office", osm = listOf("post_office")),
+        Kind("school", "🏫", SERVICE, "Scuola", "School", osm = listOf("school", "kindergarten")),
         Kind("library", "📚", CULTURE, "Biblioteca", "Library"),
         Kind("police", "👮", SERVICE, "Polizia", "Police"),
         Kind("fire_station", "🚒", SERVICE, "Vigili del fuoco", "Fire station"),
         Kind("cinema", "🎬", CULTURE, "Cinema", "Cinema"),
         Kind("theatre", "🎭", CULTURE, "Teatro", "Theatre"),
-        Kind("art_gallery", "🖼", CULTURE, "Galleria d'arte", "Art gallery"),
-        Kind("music", "🎵", CULTURE, "Musica", "Music"),
-        Kind("bus", "🚌", MOVE, "Fermata", "Stop"),
+        Kind("art_gallery", "🖼", CULTURE, "Galleria d'arte", "Art gallery", osm = listOf("gallery", "arts_centre")),
+        Kind("music", "🎵", CULTURE, "Musica", "Music", osm = listOf("nightclub", "music")),
+        Kind("bus", "🚌", MOVE, "Fermata", "Stop", osm = listOf("bus_stop", "bus_station")),
         Kind("parking", "🅿️", MOVE, "Parcheggio", "Parking"),
-        Kind("swimming", "🏊", OUT, "Piscina", "Swimming"),
-        Kind("golf", "⛳", OUT, "Golf", "Golf"),
-        Kind("pitch", "⚽", OUT, "Campo sportivo", "Sports pitch"),
+        Kind("swimming", "🏊", OUT, "Piscina", "Swimming", osm = listOf("swimming_pool", "water_park")),
+        Kind("golf", "⛳", OUT, "Golf", "Golf", osm = listOf("golf_course")),
+        Kind("pitch", "⚽", OUT, "Campo sportivo", "Sports pitch", osm = listOf("pitch", "sports_centre")),
         Kind("playground", "🛝", OUT, "Parco giochi", "Playground"),
         Kind("zoo", "🦁", OUT, "Zoo", "Zoo"),
+        Kind("toilets", "🚻", SERVICE, "Bagni pubblici", "Toilets"),
+        Kind("drinking_water", "🚰", FUEL, "Acqua potabile", "Drinking water"),
     )
 
     /** Già scritti dalla mappa stessa (aree) o inutili come icona. */
-    val hidden = listOf("park", "cemetery", "stadium", "entrance", "garden")
+    val hidden = listOf("park", "cemetery", "stadium", "entrance", "garden", "forest", "nature_reserve", "wood", "waste_basket", "bollard", "gate",
+        "lift_gate", "sally_port", "bicycle_parking", "recycling", "telephone", "bench", "information", "shelter", "dog_park", "office",
+        "motorcycle_parking", "parking_space", "vending_machine", "post_box", "fountain", "picnic_table", "street_lamp", "tree", "platform")
 
     const val OTHER = "ap-other"
     fun image(cls: String) = "ap-$cls"
-    fun label(cls: String): String = kinds.firstOrNull { it.cls == cls }?.let { tr(it.it, it.en) } ?: ""
+    fun label(cls: String): String = kinds.firstOrNull { it.cls == cls || cls in it.osm }?.let { tr(it.it, it.en) } ?: ""
 
     /** Dischetto bianco con bordo colorato e simbolo al centro (come i segnaposto delle mappe più diffuse). */
     fun badge(density: Float, emoji: String?, color: Int, sizeDp: Float): Bitmap {

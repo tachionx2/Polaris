@@ -451,23 +451,30 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
     // ------------------------------ LUOGHI MOSTRATI DA SOLI ------------------------------
 
     private var autoPoisOn = true
-    private val autoLayers = listOf("auto-poi-main", "auto-poi")
+    private val autoLayers = listOf("auto-poi-main", "auto-poi", "auto-poi-other")
+    private var autoKey = "class"
 
     private fun addAutoPois(st: Style) {
         runCatching {
-            val src = st.sources.firstOrNull { it is org.maplibre.android.style.sources.VectorSource }?.id ?: return
+            // "Satellite con nomi/sentieri" portano i dati nel formato OpenMapTiles (sorgente "roads", livello "poi", campo "class");
+            // la mappa stradale usa il formato del suo stile (livello "pois", campo "kind" con le voci di OpenStreetMap)
+            val omt = st.getSource("roads") != null
+            val src = if (omt) "roads" else st.sources.firstOrNull { it is org.maplibre.android.style.sources.VectorSource }?.id ?: return
+            autoKey = if (omt) "class" else "kind"
             // su foto satellitare o mappa scura: scritte chiare con bordo scuro; su mappa chiara il contrario
             val onDark = st.getSource("sat") != null || currentStyleKey?.contains("-true") == true
-            val main = AutoPois.kinds.filter { it.main }.map { it.cls }
-            val icon = Expression.match(Expression.get("class"), Expression.literal(AutoPois.OTHER),
-                *AutoPois.kinds.map { Expression.stop(it.cls, AutoPois.image(it.cls)) }.toTypedArray())
+            fun values(k: AutoPois.Kind) = if (omt) listOf(k.cls) else k.osm
+            val main = AutoPois.kinds.filter { it.main }.flatMap { values(it) }
+            val rest = AutoPois.kinds.filter { !it.main }.flatMap { values(it) }
+            val icon = Expression.match(Expression.get(autoKey), Expression.literal(AutoPois.OTHER),
+                *AutoPois.kinds.flatMap { k -> values(k).map { Expression.stop(it, AutoPois.image(k.cls)) } }.distinctBy { it.toString() }.toTypedArray())
             fun layer(id: String, minZ: Float, filter: Expression) = SymbolLayer(id, src).apply {
-                sourceLayer = "poi"; minZoom = minZ
+                sourceLayer = if (omt) "poi" else "pois"; minZoom = minZ
                 setFilter(filter)
                 setProperties(
                     P.iconImage(icon), P.iconAllowOverlap(false), P.iconPadding(3f),
                     P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(14, 0.82f), Expression.stop(17, 1.0f))),
-                    P.symbolSortKey(Expression.coalesce(Expression.toNumber(Expression.get("rank")), Expression.literal(50))),
+                    P.symbolSortKey(Expression.coalesce(Expression.toNumber(Expression.get(if (omt) "rank" else "min_zoom")), Expression.literal(50))),
                     P.textField(Expression.coalesce(Expression.get("name"), Expression.literal(""))),
                     P.textFont(arrayOf("Montserrat Regular", "Open Sans Regular", "Noto Sans Regular", "HanWangHeiLight Regular", "NanumBarunGothic Regular")),
                     P.textSize(11f), P.textMaxWidth(7.5f), P.textAnchor(Property.TEXT_ANCHOR_TOP), P.textOffset(arrayOf(0f, 0.95f)),
@@ -477,11 +484,14 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
                     P.visibility(if (autoPoisOn) Property.VISIBLE else Property.NONE),
                 )
             }
-            val cls = Expression.get("class")
-            st.addLayer(layer("auto-poi", 15f, Expression.all(
-                Expression.not(Expression.`in`(cls, Expression.literal((main + AutoPois.hidden).toTypedArray()))))))
-            st.addLayer(layer("auto-poi-main", 13.5f, Expression.`in`(cls, Expression.literal(main.toTypedArray()))))
-            android.util.Log.i("POLAPP", "auto pois on source $src (dark=$onDark, key=$currentStyleKey, sources=${st.sources.map { it.id + ":" + it.javaClass.simpleName }})")
+            val key = Expression.get(autoKey)
+            fun among(l: List<String>) = Expression.`in`(key, Expression.literal(l.distinct().toTypedArray()))
+            // tipi non previsti: solo da molto vicino, solo se hanno un nome, mai gli arredi (cestini, paletti, cancelli…)
+            st.addLayer(layer("auto-poi-other", 17f, Expression.all(Expression.has("name"),
+                Expression.not(among(main + rest + AutoPois.hidden)))))
+            st.addLayer(layer("auto-poi", 15f, among(rest)))
+            st.addLayer(layer("auto-poi-main", 13.5f, among(main)))
+            android.util.Log.i("POLAPP", "auto pois on source $src (${if (omt) "omt" else "street"}, dark=$onDark)")
         }.onFailure { android.util.Log.i("POLAPP", "auto pois error $it") }
     }
 
@@ -496,8 +506,11 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
     fun autoPoiDebug(): String = runCatching {
         val st = style ?: return "no style"
         val src = st.sources.firstOrNull { it is org.maplibre.android.style.sources.VectorSource } as? org.maplibre.android.style.sources.VectorSource
-        val n = src?.querySourceFeatures(arrayOf("poi"), null)?.size
-        val classes = src?.querySourceFeatures(arrayOf("poi"), null)?.groupingBy { runCatching { it.getStringProperty("class") }.getOrNull() ?: "?" }?.eachCount()
+        val sl = if (autoKey == "class") "poi" else "pois"
+        val all = src?.querySourceFeatures(arrayOf(sl), null)
+        val n = all?.size
+        val classes = all?.groupingBy { runCatching { it.getStringProperty(autoKey) }.getOrNull() ?: "?" }?.eachCount()?.entries?.sortedByDescending { it.value }?.take(60).toString() +
+            " sample=" + all?.firstOrNull()?.properties()
         "zoom=${"%.2f".format(map.cameraPosition.zoom)} src=${src?.id} poiFeatures=$n $classes layers=" + autoLayers.map { id -> id + ":" + (st.getLayer(id)?.let { it.visibility.value + "@" + it.minZoom } ?: "missing") } +
             " top=" + st.layers.takeLast(3).map { it.id } + " idx=" + st.layers.indexOfFirst { it.id == "auto-poi" } + "/" + st.layers.size
     }.getOrElse { "err $it" }
@@ -508,7 +521,7 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
         val box = android.graphics.RectF(pt.x - dp(14f), pt.y - dp(14f), pt.x + dp(14f), pt.y + dp(14f))
         val f = map.queryRenderedFeatures(box, *autoLayers.toTypedArray()).firstOrNull() ?: return null
         val g = f.geometry() as? Point ?: return null
-        val cls = runCatching { f.getStringProperty("class") }.getOrNull() ?: ""
+        val cls = runCatching { f.getStringProperty(autoKey) }.getOrNull() ?: ""
         val name = runCatching { f.getStringProperty("name") }.getOrNull() ?: ""
         val kind = AutoPois.label(cls)
         if (name.isBlank() && kind.isBlank()) return null
