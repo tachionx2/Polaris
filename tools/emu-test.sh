@@ -99,6 +99,43 @@ trails_test() {
   deep "polaris://cadastre?on=0\&ll=45.0705,7.6870\&z=15.5\&layer=STREET"; sleep 8
   shot X6_clean
 }
+# luoghi mostrati da soli e risultati di ricerca più visibili
+pois_test() {
+  deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=16.6\&layer=STREET"; sleep 14
+  shot A1_autopois_street
+  deep "polaris://autopoitest"; sleep 5
+  shot A2_autopoi_sheet
+  adb shell input keyevent 4 < /dev/null; sleep 2
+  deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=14.3\&layer=STREET"; sleep 8
+  shot A3_autopois_main_only
+  deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=16.6\&layer=HYBRID"; sleep 14
+  shot A4_autopois_hybrid
+  deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=16.6\&layer=TRAILS"; sleep 12
+  shot A5_autopois_trails
+  deep "polaris://theme?dark=1"; sleep 3
+  deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=16.6\&layer=STREET"; sleep 12
+  shot A6_autopois_dark
+  deep "polaris://theme?dark=0"; sleep 6
+  tapText "Bar"; sleep 14
+  tapText "Vedi sulla mappa"; sleep 5
+  shot A7_results_near
+  deep "polaris://zoom?z=13"; sleep 4
+  shot A8_results_z13
+  deep "polaris://zoom?z=10.5"; sleep 4
+  shot A9_results_z10
+  deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=13\&layer=HYBRID"; sleep 10
+  shot A10_results_hybrid
+  deep "polaris://cadastre?on=0\&ll=45.0705,7.6870\&z=15.5\&layer=STREET"; sleep 6
+  tapText "Elenco"; sleep 3
+  tapText "Chiudi ricerca"; sleep 3
+  shot A11_clean
+}
+if [ -f tools/emu-pois ]; then
+  pois_test
+  adb logcat -d > $OUT/logcat.txt
+  grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
+  exit 0
+fi
 if [ -f tools/emu-trails ]; then
   trails_test
   adb logcat -d > $OUT/logcat.txt
@@ -402,6 +439,7 @@ shot 10e_after_arrival
 deep "polaris://end"; sleep 3
 survey_test
 trails_test
+pois_test
 adb logcat -d > $OUT/logcat.txt
 grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
 echo "--- errori ---"; cat $OUT/errors.txt

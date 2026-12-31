@@ -71,6 +71,8 @@ data class Prefs(
     /** Chiave personale gratuita Tankerkönig: prezzi dei carburanti in Germania. */
     val tankerKey: String = "",
     /** Mappa catastale italiana sovrapposta (Agenzia delle Entrate) e sua opacità in %. */
+    /** Bar, ristoranti, ospedali, negozi… mostrati da soli sulla mappa quando ci si avvicina. */
+    val autoPois: Boolean = true,
     val cadastre: Boolean = false,
     val cadastreOpacity: Int = 85,
     val hudFlip: HudFlip = HudFlip.VERTICAL,
@@ -154,6 +156,7 @@ class Settings(ctx: Context) {
             emergencyContacts = sp.getString("emergencyContacts", d.emergencyContacts) ?: "",
             tomtomKey = sp.getString("tomtomKey", d.tomtomKey) ?: "",
             tankerKey = sp.getString("tankerKey", d.tankerKey) ?: "",
+            autoPois = sp.getBoolean("autoPois", d.autoPois),
             cadastre = sp.getBoolean("cadastre", d.cadastre),
             cadastreOpacity = sp.getInt("cadastreOpacity", d.cadastreOpacity),
             hudFlip = en("hudFlip", d.hudFlip),
@@ -213,6 +216,7 @@ class Settings(ctx: Context) {
             .putString("emergencyContacts", p.emergencyContacts)
             .putString("tomtomKey", p.tomtomKey)
             .putString("tankerKey", p.tankerKey)
+            .putBoolean("autoPois", p.autoPois)
             .putBoolean("cadastre", p.cadastre)
             .putInt("cadastreOpacity", p.cadastreOpacity)
             .putString("hudFlip", p.hudFlip.name)

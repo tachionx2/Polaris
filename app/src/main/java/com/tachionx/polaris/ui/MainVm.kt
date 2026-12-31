@@ -335,10 +335,10 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             val fee = Overpass.parkingFee(p.tags)
             if (f == "free") fee == "free" else fee == "paid" || fee == "paid?"
         }
-        if (parking) map?.setPois(pois.value) { p ->
+        if (parking) map?.setPois(pois.value, "🅿️") { p ->
             val n = p.name.takeIf { it != poiCategory.value?.label }?.let { " $it" } ?: ""
             when (Overpass.parkingFee(p.tags)) { "free" -> tr("GRATIS", "FREE") + n; "paid", "paid?" -> "€$n"; else -> "P$n" }
-        } else map?.setPois(pois.value)
+        } else map?.setPois(pois.value, poiCategory.value?.emoji)
     }
 
     /** Dalla barra di ricerca: categoria riconosciuta nel testo ("officine", "gas station"…), come toccare una delle categorie pronte. */
@@ -1776,7 +1776,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                     prices[pl.ll] = (s.priceFor(fuel)?.let { String.format(java.util.Locale.ITALY, "%.3f ", it) } ?: "") + s.brand.take(10)
                 }
             } else fuelFallback.value
-            map?.setPois(pois.value) { prices[it.ll] ?: it.name }
+            map?.setPois(pois.value, "⛽") { prices[it.ll] ?: it.name }
             stationsLoading.value = false
             // inquadra te e i distributori più vicini, così chiudendo l'elenco si vedono subito sulla mappa
             if (!here && pois.value.isNotEmpty()) {

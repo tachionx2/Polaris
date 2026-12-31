@@ -98,10 +98,14 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
         st.addImage("pin", pinBitmap(pal.route))
         poiColor = pal.poi
         poiLabelImages.forEach { (id, t) -> runCatching { st.addImage(id, labelBitmap(t, pal.poi)) } }
+        st.addImage("poi-badge", AutoPois.badge(density, poiEmoji, pal.poi, 30f))
+        AutoPois.kinds.forEach { k -> st.addImage(AutoPois.image(k.cls), AutoPois.badge(density, k.emoji, k.color, 22f)) }
+        st.addImage(AutoPois.OTHER, AutoPois.badge(density, null, 0xFF78909C.toInt(), 13f))
         listOf("myplaces", "offline-preview", "alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor", "parcel", "stake", "stake-pts")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
         fun add(l: Layer) = st.addLayer(l)
+        addAutoPois(st)
         // anteprima della mappa offline da scaricare
         add(org.maplibre.android.style.layers.FillLayer("offline-fill", "offline-preview").withProperties(
             P.fillColor(pal.route), P.fillOpacity(0.13f)))
@@ -161,11 +165,22 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
                 Expression.stop("end", Expression.color(0xFFD8473F.toInt())),
                 Expression.stop("sel", Expression.color(0xFFFFC233.toInt())))),
             P.circleStrokeColor(pal.planned), P.circleStrokeWidth(zw(2.5f))))
+        // risultati di una ricerca: pallino di colore acceso che non rimpicciolisce troppo da lontano, sopra un dischetto
+        // con il simbolo della categoria (sempre visibile), e la targhetta col nome quando c'è posto
         add(CircleLayer("pois-c", "pois").withProperties(
-            P.circleRadius(zw(7f)), P.circleColor(pal.poi), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(zw(2f))))
+            P.circleRadius(Expression.interpolate(Expression.linear(), Expression.zoom(),
+                Expression.stop(5, 4.5f), Expression.stop(10, 5.5f), Expression.stop(14, 7f), Expression.stop(17, 8.5f))),
+            P.circleColor(pal.poi), P.circleStrokeColor(0xFFFFFFFF.toInt()), P.circleStrokeWidth(2f)))
+        add(SymbolLayer("pois-b", "pois").withProperties(
+            P.iconImage("poi-badge"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
+            P.symbolSortKey(Expression.product(Expression.get("i"), Expression.literal(-1))),
+            P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(),
+                Expression.stop(6, 0.56f), Expression.stop(11, 0.72f), Expression.stop(15, 1.0f)))))
         add(SymbolLayer("pois-s", "pois").withFilter(Expression.has("icon")).withProperties(
-            P.iconImage(Expression.get("icon")), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM), P.iconOffset(arrayOf(0f, -9f)),
-            P.iconAllowOverlap(false), P.iconPadding(1f), P.symbolSortKey(Expression.get("i"))).apply { minZoom = 10.5f })
+            P.iconImage(Expression.get("icon")), P.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+            P.iconOffset(Expression.interpolate(Expression.linear(), Expression.zoom(),
+                Expression.stop(9, Expression.literal(arrayOf(0f, -10f))), Expression.stop(15, Expression.literal(arrayOf(0f, -17f))))),
+            P.iconAllowOverlap(false), P.iconPadding(1f), P.symbolSortKey(Expression.get("i"))).apply { minZoom = 9f })
         add(SymbolLayer("cameras-s", "cameras").withProperties(
             P.iconImage("camera"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
             P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(),
@@ -431,10 +446,71 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
     }
 
     private var poiColor = 0xFF8A5A2B.toInt()
+    private var poiEmoji: String? = null
+
+    // ------------------------------ LUOGHI MOSTRATI DA SOLI ------------------------------
+
+    private var autoPoisOn = true
+    private val autoLayers = listOf("auto-poi-main", "auto-poi")
+
+    private fun addAutoPois(st: Style) {
+        runCatching {
+            val src = st.sources.firstOrNull { it is org.maplibre.android.style.sources.VectorSource }?.id ?: return
+            // su foto satellitare o mappa scura: scritte chiare con bordo scuro; su mappa chiara il contrario
+            val onDark = st.getSource("sat") != null || currentStyleKey?.contains("-true") == true
+            val main = AutoPois.kinds.filter { it.main }.map { it.cls }
+            val icon = Expression.match(Expression.get("class"), Expression.literal(AutoPois.OTHER),
+                *AutoPois.kinds.map { Expression.stop(it.cls, AutoPois.image(it.cls)) }.toTypedArray())
+            fun layer(id: String, minZ: Float, filter: Expression) = SymbolLayer(id, src).apply {
+                sourceLayer = "poi"; minZoom = minZ
+                setFilter(filter)
+                setProperties(
+                    P.iconImage(icon), P.iconAllowOverlap(false), P.iconPadding(3f),
+                    P.iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(14, 0.82f), Expression.stop(17, 1.0f))),
+                    P.symbolSortKey(Expression.coalesce(Expression.toNumber(Expression.get("rank")), Expression.literal(50))),
+                    P.textField(Expression.coalesce(Expression.get("name"), Expression.literal(""))),
+                    P.textFont(arrayOf("Montserrat Regular", "Open Sans Regular", "Noto Sans Regular", "HanWangHeiLight Regular", "NanumBarunGothic Regular")),
+                    P.textSize(11f), P.textMaxWidth(7.5f), P.textAnchor(Property.TEXT_ANCHOR_TOP), P.textOffset(arrayOf(0f, 0.95f)),
+                    P.textOptional(true), P.textPadding(2f),
+                    P.textColor(if (onDark) 0xFFFFFFFF.toInt() else 0xFF3A322B.toInt()),
+                    P.textHaloColor(if (onDark) 0xFF15110D.toInt() else 0xFFFFFFFF.toInt()), P.textHaloWidth(1.4f),
+                    P.visibility(if (autoPoisOn) Property.VISIBLE else Property.NONE),
+                )
+            }
+            val cls = Expression.get("class")
+            st.addLayer(layer("auto-poi", 15f, Expression.all(
+                Expression.not(Expression.`in`(cls, Expression.literal((main + AutoPois.hidden).toTypedArray()))))))
+            st.addLayer(layer("auto-poi-main", 13.5f, Expression.`in`(cls, Expression.literal(main.toTypedArray()))))
+        }.onFailure { android.util.Log.i("POLAPP", "auto pois error $it") }
+    }
+
+    /** Accende o spegne i luoghi mostrati da soli (spenti in navigazione per non affollare). */
+    fun setAutoPois(on: Boolean) {
+        autoPoisOn = on
+        val st = style ?: return
+        autoLayers.forEach { id -> runCatching { st.getLayer(id)?.setProperties(P.visibility(if (on) Property.VISIBLE else Property.NONE)) } }
+    }
+
+    /** Il luogo "automatico" sotto il tocco, se c'è. */
+    fun autoPoiAt(pt: android.graphics.PointF): Place? = runCatching {
+        if (!autoPoisOn) return null
+        val box = android.graphics.RectF(pt.x - dp(14f), pt.y - dp(14f), pt.x + dp(14f), pt.y + dp(14f))
+        val f = map.queryRenderedFeatures(box, *autoLayers.toTypedArray()).firstOrNull() ?: return null
+        val g = f.geometry() as? Point ?: return null
+        val cls = runCatching { f.getStringProperty("class") }.getOrNull() ?: ""
+        val name = runCatching { f.getStringProperty("name") }.getOrNull() ?: ""
+        val kind = AutoPois.label(cls)
+        if (name.isBlank() && kind.isBlank()) return null
+        Place(name.ifBlank { kind }, if (name.isBlank()) "" else kind, LL(g.latitude(), g.longitude()), "poi")
+    }.getOrNull()
 
     /** Luoghi di una ricerca per categoria: pallino + nome breve (o prezzo). I più vicini hanno la precedenza se le etichette si sovrappongono. */
-    fun setPois(ps: List<Place>, label: (Place) -> String = { it.name }) {
+    fun setPois(ps: List<Place>, emoji: String? = null, label: (Place) -> String = { it.name }) {
         val st = style
+        if (ps.isNotEmpty() && emoji != poiEmoji) {
+            poiEmoji = emoji
+            runCatching { st?.addImage("poi-badge", AutoPois.badge(density, emoji, poiColor, 30f)) }
+        }
         poiLabelImages.keys.forEach { id -> runCatching { st?.removeImage(id) } }
         poiLabelImages.clear()
         val feats = ps.mapIndexed { i, pl ->

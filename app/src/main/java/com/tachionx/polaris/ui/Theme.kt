@@ -70,7 +70,8 @@ data class Pal(
             planned = (if (dark) Color(0xFF7FD1B9) else Color(0xFF2F7D67)).toArgb(),
             puck = accent.toArgb(), puckHalo = (if (dark) Color(0x332A211A) else Color(0x33FFFFFF)).toArgb(),
             stop = (if (dark) Color(0xFF7FD1B9) else Color(0xFF3E6B48)).toArgb(),
-            poi = (if (dark) Color(0xFFD9A066) else Color(0xFF8A5A2B)).toArgb(),
+            // risultati di ricerca: colore acceso, ben visibile su mappa chiara, scura e satellite
+            poi = (if (dark) Color(0xFFFF6A3D) else Color(0xFFE8431F)).toArgb(),
             camera = danger.toArgb(),
         )
 }

@@ -98,7 +98,7 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                     map.queryRenderedFeatures(pt, "myplaces-c").isNotEmpty() -> {
                         com.tachionx.polaris.data.MyPlaces.all.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { m -> vm.showPlace(m.toPlace()) }
                     }
-                    map.queryRenderedFeatures(pt, "pois-c").isNotEmpty() -> {
+                    map.queryRenderedFeatures(pt, "pois-c", "pois-b").isNotEmpty() -> {
                         vm.pois.value.minByOrNull { Geo.dist(it.ll, ll) }?.let { vm.showPlace(it) }
                     }
                     map.queryRenderedFeatures(pt, "cameras-s").isNotEmpty() -> {
@@ -107,6 +107,8 @@ fun MapHost(vm: MainVm, ready: MutableState<Boolean>, modifier: Modifier = Modif
                             if (cam.id < 0) vm.cameraToRemove.value = cam else Core.toast("📷 ${cam.kind}" + (cam.maxspeed?.let { " · ${tr("limite", "limit")} $it km/h" } ?: ""))
                         }
                     }
+                    // attività mostrate da sole sulla mappa: il tocco apre la scheda del luogo
+                    vm.mode.value == Mode.MAP && c.autoPoiAt(pt)?.let { vm.showPlace(it); true } == true -> {}
                     vm.sheet.value != Sheet.NONE -> vm.close()
                     // catasto acceso: il tocco su un terreno mostra la particella
                     vm.mode.value == Mode.MAP && vm.survey.tap(ll) -> {}
