@@ -121,28 +121,21 @@ object MapStyles {
         o.put("glyphs", CARTO_GLYPHS)
         val layers = o.getJSONArray("layers")
         fun arr(l: List<Any>) = JSONArray().also { a -> l.forEach { a.put(it) } }
-        fun label(id: String, sourceLayer: String, filter: JSONArray?, minZoom: Int, maxZoom: Int?, font: List<String>, size: JSONArray, alongLine: Boolean = false) {
+        fun label(id: String, sourceLayer: String, filter: JSONArray?, minZoom: Int, maxZoom: Int?, font: List<String>, size: JSONObject, alongLine: Boolean = false) {
             val layout = JSONObject().put("text-field", "{name}").put("text-font", arr(font)).put("text-size", size).put("text-max-width", 8)
             if (alongLine) layout.put("symbol-placement", "line").put("symbol-spacing", 320) else layout.put("text-padding", 4)
             val l = JSONObject().put("id", id).put("type", "symbol").put("source", source).put("source-layer", sourceLayer).put("minzoom", minZoom)
                 .put("layout", layout)
-                .put("paint", JSONObject().put("text-color", "#ffffff").put("text-halo-color", "rgba(20,16,12,0.88)").put("text-halo-width", 1.6))
+                .put("paint", JSONObject().put("text-color", "#ffffff").put("text-halo-color", "#15110d").put("text-halo-width", 1.5))
             if (maxZoom != null) l.put("maxzoom", maxZoom)
             if (filter != null) l.put("filter", filter)
             layers.put(l)
         }
-        fun size(vararg stops: Double) = JSONArray().put("interpolate").put(JSONArray().put("linear")).put(JSONArray().put("zoom")).also { a -> stops.forEach { a.put(it) } }
+        // dimensioni nella stessa forma usata dalla mappa stradale ("stops": zoom → punti)
+        fun size(vararg stops: Double) = JSONObject().put("stops", JSONArray().also { a -> for (k in stops.indices step 2) a.put(JSONArray().put(stops[k]).put(stops[k + 1])) })
         fun classes(vararg c: String) = JSONArray().put("in").put("class").also { f -> c.forEach { f.put(it) } }
         label("lb-road", "transportation_name", null, 14, null, FONT_REGULAR, size(14.0, 10.5, 18.0, 13.0), alongLine = true)
         label("lb-peak", "mountain_peak", null, 11, null, FONT_REGULAR, size(11.0, 10.5, 16.0, 13.0))
-        layers.getJSONObject(layers.length() - 2).let { l ->   // A: come CARTO (stops, rgba)
-            l.getJSONObject("layout").put("text-size", JSONObject().put("stops", JSONArray().put(JSONArray().put(14).put(10)).put(JSONArray().put(18).put(13))))
-            l.put("paint", JSONObject().put("text-color", "rgba(255, 255, 255, 1)").put("text-halo-color", "#111").put("text-halo-width", 1))
-        }
-        layers.getJSONObject(layers.length() - 1).let { l ->   // B: dimensione fissa
-            l.getJSONObject("layout").put("text-size", 12)
-            l.put("paint", JSONObject().put("text-color", "#ffffff").put("text-halo-color", "#111111").put("text-halo-width", 1.5))
-        }
         label("lb-small", "place", classes("hamlet", "neighbourhood", "suburb", "isolated_dwelling"), 12, null, FONT_REGULAR, size(12.0, 11.0, 16.0, 14.0))
         label("lb-village", "place", classes("village"), 10, null, FONT_MEDIUM, size(10.0, 11.0, 16.0, 16.0))
         label("lb-town", "place", classes("town"), 7, 16, FONT_MEDIUM, size(7.0, 11.0, 14.0, 17.0))
