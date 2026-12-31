@@ -97,6 +97,17 @@ object MapStyles {
         line("tr-track", listOf("track"), "#ff7a00", 1.0, 11, width(11.0, 1.0, 15.0, 2.4, 19.0, 4.2))
         // sentieri, mulattiere, percorsi pedonali e ciclabili: giallo acceso tratteggiato
         line("tr-path", listOf("path"), "#ffea00", 1.0, 11, width(11.0, 0.9, 15.0, 2.0, 19.0, 3.4), dash = listOf(2.2, 1.4), round = false)
+        // in città marciapiedi, attraversamenti e scale riempirebbero la foto di giallo: più sottili e tenui, e solo da vicino;
+        // le banchine delle stazioni non si disegnano (se il dato non distingue i tipi, tutto resta come sentiero)
+        val urban = listOf("footway", "pedestrian", "steps", "sidewalk", "crossing")
+        val hidden = listOf("platform", "corridor")
+        fun sub(op: String, l: List<String>) = JSONArray().put(op).put("subclass").also { f -> l.forEach { f.put(it) } }
+        for (i in 0 until layers.length()) {
+            val l = layers.getJSONObject(i)
+            if (l.optString("id") == "tr-path" || l.optString("id") == "tr-path-case") l.getJSONArray("filter").put(sub("!in", urban + hidden))
+        }
+        line("tr-foot", listOf("path"), "#fff27a", 0.85, 15, width(15.0, 0.8, 19.0, 2.2), dash = listOf(1.4, 1.4), round = false)
+        layers.getJSONObject(layers.length() - 1).getJSONArray("filter").put(sub("in", urban))
         vectorLabels(o, "roads")
         return o.put("name", "polaris-trails").toString()
     }
@@ -124,6 +135,14 @@ object MapStyles {
         fun classes(vararg c: String) = JSONArray().put("in").put("class").also { f -> c.forEach { f.put(it) } }
         label("lb-road", "transportation_name", null, 14, null, FONT_REGULAR, size(14.0, 10.5, 18.0, 13.0), alongLine = true)
         label("lb-peak", "mountain_peak", null, 11, null, FONT_REGULAR, size(11.0, 10.5, 16.0, 13.0))
+        layers.getJSONObject(layers.length() - 2).let { l ->   // A: come CARTO (stops, rgba)
+            l.getJSONObject("layout").put("text-size", JSONObject().put("stops", JSONArray().put(JSONArray().put(14).put(10)).put(JSONArray().put(18).put(13))))
+            l.put("paint", JSONObject().put("text-color", "rgba(255, 255, 255, 1)").put("text-halo-color", "#111").put("text-halo-width", 1))
+        }
+        layers.getJSONObject(layers.length() - 1).let { l ->   // B: dimensione fissa
+            l.getJSONObject("layout").put("text-size", 12)
+            l.put("paint", JSONObject().put("text-color", "#ffffff").put("text-halo-color", "#111111").put("text-halo-width", 1.5))
+        }
         label("lb-small", "place", classes("hamlet", "neighbourhood", "suburb", "isolated_dwelling"), 12, null, FONT_REGULAR, size(12.0, 11.0, 16.0, 14.0))
         label("lb-village", "place", classes("village"), 10, null, FONT_MEDIUM, size(10.0, 11.0, 16.0, 16.0))
         label("lb-town", "place", classes("town"), 7, 16, FONT_MEDIUM, size(7.0, 11.0, 14.0, 17.0))
