@@ -481,6 +481,7 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
             st.addLayer(layer("auto-poi", 15f, Expression.all(
                 Expression.not(Expression.`in`(cls, Expression.literal((main + AutoPois.hidden).toTypedArray()))))))
             st.addLayer(layer("auto-poi-main", 13.5f, Expression.`in`(cls, Expression.literal(main.toTypedArray()))))
+            android.util.Log.i("POLAPP", "auto pois on source $src (dark=$onDark, key=$currentStyleKey, sources=${st.sources.map { it.id + ":" + it.javaClass.simpleName }})")
         }.onFailure { android.util.Log.i("POLAPP", "auto pois error $it") }
     }
 
@@ -490,6 +491,16 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
         val st = style ?: return
         autoLayers.forEach { id -> runCatching { st.getLayer(id)?.setProperties(P.visibility(if (on) Property.VISIBLE else Property.NONE)) } }
     }
+
+    /** Solo per le prove: stato dei livelli dei luoghi automatici. */
+    fun autoPoiDebug(): String = runCatching {
+        val st = style ?: return "no style"
+        val src = st.sources.firstOrNull { it is org.maplibre.android.style.sources.VectorSource } as? org.maplibre.android.style.sources.VectorSource
+        val n = src?.querySourceFeatures(arrayOf("poi"), null)?.size
+        val classes = src?.querySourceFeatures(arrayOf("poi"), null)?.groupingBy { runCatching { it.getStringProperty("class") }.getOrNull() ?: "?" }?.eachCount()
+        "zoom=${"%.2f".format(map.cameraPosition.zoom)} src=${src?.id} poiFeatures=$n $classes layers=" + autoLayers.map { id -> id + ":" + (st.getLayer(id)?.let { it.visibility.value + "@" + it.minZoom } ?: "missing") } +
+            " top=" + st.layers.takeLast(3).map { it.id } + " idx=" + st.layers.indexOfFirst { it.id == "auto-poi" } + "/" + st.layers.size
+    }.getOrElse { "err $it" }
 
     /** Il luogo "automatico" sotto il tocco, se c'è. */
     fun autoPoiAt(pt: android.graphics.PointF): Place? = runCatching {

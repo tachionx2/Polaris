@@ -109,12 +109,19 @@ pois_test() {
   deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=14.3\&layer=STREET"; sleep 8
   shot A3_autopois_main_only
   deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=16.6\&layer=HYBRID"; sleep 14
+  deep "polaris://autopoitest"; sleep 4
+  adb shell input keyevent 4 < /dev/null; sleep 2
   shot A4_autopois_hybrid
   deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=16.6\&layer=TRAILS"; sleep 12
   shot A5_autopois_trails
   deep "polaris://theme?dark=1"; sleep 3
   deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=16.6\&layer=STREET"; sleep 12
   shot A6_autopois_dark
+  deep "polaris://theme?dark=0"; sleep 8
+  deep "polaris://cadastre?on=0\&ll=45.0680,7.6830\&z=16.6\&layer=STREET"; sleep 10
+  deep "polaris://autopoitest"; sleep 4
+  shot A6b_autopois_light
+  adb shell input keyevent 4 < /dev/null; sleep 2
   deep "polaris://theme?dark=0"; sleep 6
   tapText "Bar"; sleep 14
   tapText "Vedi sulla mappa"; sleep 5
