@@ -264,7 +264,8 @@ fun MainScreen(vm: MainVm) {
         vm.survey.onCamera(force = true)
     }
     // attività mostrate da sole: spente mentre si guida, per non affollare la mappa
-    LaunchedEffect(ready, p.autoPois, mode) { vm.map?.setAutoPois(p.autoPois && mode != Mode.NAV && mode != Mode.HUD) }
+    // (e nemmeno mentre sono in mostra i risultati di una ricerca: si confonderebbero con quelli)
+    LaunchedEffect(ready, p.autoPois, mode, poiList.isEmpty()) { vm.map?.setAutoPois(p.autoPois && mode != Mode.NAV && mode != Mode.HUD && poiList.isEmpty()) }
     LaunchedEffect(ready, p.cadastreOpacity) { vm.map?.setCadastreOpacity(p.cadastreOpacity / 100f) }
     val pendingDests by vm.destinations.collectAsState()
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
