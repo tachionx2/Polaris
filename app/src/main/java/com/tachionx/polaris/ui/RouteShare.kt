@@ -95,7 +95,7 @@ object RouteShare {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
-    /** File GPX del tragitto: tappe (wpt + rte) e linea esatta del percorso calcolato (trk). */
+    /** File GPX del tragitto: tappe (wpt) e linea esatta del percorso calcolato (trk). */
     fun gpx(name: String, origin: Stop?, stops: List<Stop>, vehicle: Vehicle?, line: List<LL>): String = buildString {
         val all = listOfNotNull(origin) + stops
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
@@ -103,9 +103,6 @@ object RouteShare {
         append("  <metadata><name>${esc(name)}</name><desc>${esc(tr("Tragitto Polaris: ", "Polaris route: ") + link(origin, stops, vehicle))}</desc>")
         append("<link href=\"${esc(link(origin, stops, vehicle))}\"><text>Polaris</text></link></metadata>\n")
         all.forEach { s -> append("  <wpt lat=\"${c(s.ll.lat)}\" lon=\"${c(s.ll.lon)}\"><name>${esc(s.name)}</name></wpt>\n") }
-        append("  <rte><name>${esc(name)}</name>\n")
-        all.forEach { s -> append("    <rtept lat=\"${c(s.ll.lat)}\" lon=\"${c(s.ll.lon)}\"><name>${esc(s.name)}</name></rtept>\n") }
-        append("  </rte>\n")
         if (line.size > 1) {
             append("  <trk><name>${esc(name)}</name><trkseg>\n")
             line.forEach { p -> append("    <trkpt lat=\"${c(p.lat)}\" lon=\"${c(p.lon)}\"/>\n") }

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -153,7 +154,6 @@ private fun PreviewPanelMain(vm: MainVm, modifier: Modifier = Modifier) {
                 Pill(tr("Tappa", "Stop"), emoji = "＋") { vm.pick.value = null; vm.openSearch(SearchFor.STOP) }
                 Pill(tr("Dalla mappa", "From map"), emoji = "🎯") { vm.startPick(PickTarget.STOP) }
                 RoundBtn(Icons.Filled.SwapVert, tr("Inverti", "Reverse"), size = 38.dp) { vm.reverseItinerary() }
-                Pill(tr("Condividi", "Share"), emoji = "📤") { vm.openShare(null) }
                 Pill(tr("Andata e ritorno", "Round trip"), selected = p.autoReturn, emoji = "↩") { vm.settings.update { it.copy(autoReturn = !it.autoReturn) } }
                 Pill("Offline", emoji = "⬇️") { vm.open(Sheet.OFFLINE) }
             }
@@ -224,6 +224,8 @@ private fun PreviewPanelMain(vm: MainVm, modifier: Modifier = Modifier) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryBtn(tr("Annulla", "Cancel"), Modifier.weight(0.8f)) { vm.cancelPreview() }
             SecondaryBtn(tr("Salva", "Save"), Modifier.weight(0.8f)) { save = true }
+            // condividi il tragitto (collegamento o file): sempre in vista accanto ad "Avvia"
+            RoundBtn(Icons.Filled.Share, tr("Condividi tragitto", "Share route"), size = 46.dp) { vm.openShare(null) }
             PrimaryBtn(
                 when {
                     busy -> tr("Calcolo…", "Computing…")

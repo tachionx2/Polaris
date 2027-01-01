@@ -141,7 +141,7 @@ pois_test() {
 share_test() {
   deep "polaris://route?v=1\&m=CAR\&s=45.06280,7.67870,Porta%20Nuova\&s=45.07330,7.68650,Mole%20Antonelliana\&s=45.05890,7.69750,Parco%20del%20Valentino"; sleep 14
   shot R1_shared_link_opened
-  tapText "Condividi"; sleep 3
+  deep "polaris://sheet?name=SHARE"; sleep 3
   shot R2_share_sheet
   adb shell input keyevent 4 < /dev/null; sleep 2
   deep "polaris://routesharetest?open=1"; sleep 5
