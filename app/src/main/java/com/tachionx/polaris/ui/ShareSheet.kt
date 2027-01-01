@@ -48,6 +48,25 @@ fun ShareSheet(vm: MainVm) {
     Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
         Text(tr("Condividi", "Share"), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
 
+        // Tragitto in preparazione o in corso: tappe in ordine, da riaprire in Polaris o in Google Maps
+        val routeStops = remember(nav.active, nav.stops, vm.destinations.collectAsState().value) { vm.shareableRoute()?.second }
+        if (!routeStops.isNullOrEmpty()) {
+            SectionTitle("🧭 " + tr("Questo tragitto", "This route") + " · " + routeStops.size + " " +
+                (if (routeStops.size == 1) tr("destinazione", "destination") else tr("tappe", "stops")))
+            Text(tr("Chi lo riceve apre le stesse tappe nello stesso ordine, in Polaris o in Google Maps, e parte dalla propria posizione. " +
+                "Il file contiene anche il tracciato esatto calcolato ora.",
+                "The receiver opens the same stops in the same order, in Polaris or Google Maps, starting from their own position. " +
+                "The file also holds the exact line computed now."), color = pal.textDim, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryBtn(tr("Link · WhatsApp", "Link · WhatsApp"), Modifier.weight(1f)) { vm.routeShareText()?.let { Actions.whatsappText(ctx, it) } }
+                SecondaryBtn(tr("Link · altre app", "Link · other apps"), Modifier.weight(1f)) { vm.routeShareText()?.let { Actions.shareText(ctx, it, tr("Tragitto", "Route")) } }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryBtn(tr("File GPX", "GPX file"), Modifier.weight(1f)) { vm.routeShareFile("gpx")?.let { Actions.shareFile(ctx, it, "application/gpx+xml") } }
+                SecondaryBtn(tr("File KML (Google)", "KML file (Google)"), Modifier.weight(1f)) { vm.routeShareFile("kml")?.let { Actions.shareFile(ctx, it, "application/vnd.google-earth.kml+xml") } }
+            }
+        }
+
         SectionTitle("📡 " + tr("Posizione in tempo reale", "Live location"))
         val s = session
         if (s == null) {

@@ -213,12 +213,16 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (i.action == Intent.ACTION_SEND && data == null) {
-            // testo condiviso (es. un indirizzo o un link di mappe)
-            i.getStringExtra(Intent.EXTRA_TEXT)?.let { text -> openText(text) }
+            // testo condiviso (es. un indirizzo, un link di mappe o un tragitto Polaris)
+            i.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
+                com.tachionx.polaris.ui.RouteShare.find(text)?.let { vm.openSharedRoute(it) } ?: openText(text)
+            }
             return
         }
         data ?: return
         if (data.scheme == "geo") { openGeo(data); return }
+        // tragitto condiviso: pagina web o polaris://route (prima degli altri collegamenti Polaris e della posizione in tempo reale)
+        com.tachionx.polaris.ui.RouteShare.parse(data)?.let { vm.openSharedRoute(it); setIntent(Intent()); return }
         if (data.scheme == "polaris") { openPolaris(data); return }
         if (data.scheme == "https" && data.host == "tachionx2.github.io" && data.path.orEmpty().lowercase().startsWith("/polaris-live")) {
             vm.followFriend(data.toString()); return
@@ -312,6 +316,14 @@ class MainActivity : ComponentActivity() {
             // prove: finestra ridotta a comando, e opzioni blocco schermo / finestra
             "pip" -> { android.util.Log.i("POLAPP", "pip request wanted=$pipWanted supported=${pipSupported()} -> " + enterPip()) }
             "lockopt" -> vm.settings.update { it.copy(overLockAlways = u.getQueryParameter("always") == "1", pip = u.getQueryParameter("pip")?.toIntOrNull() ?: it.pip) }
+            // prove: testo e file del tragitto in preparazione, e riapertura del file appena scritto
+            "routesharetest" -> {
+                android.util.Log.i("POLAPP", "routeshare text: " + (vm.routeShareText()?.replace("\n", " ⏎ ") ?: "null"))
+                val f = vm.routeShareFile("gpx"); val k = vm.routeShareFile("kml")
+                android.util.Log.i("POLAPP", "routeshare files gpx=${f?.length()} kml=${k?.length()} back=" +
+                    (f?.readText()?.let { com.tachionx.polaris.ui.RouteShare.find(it) }?.let { "${it.origin?.name}|" + it.stops.joinToString("|") { s -> s.name + "@" + s.ll } } ?: "null"))
+                if (u.getQueryParameter("open") == "1" && f != null) { vm.endNav(); vm.mode.value = Mode.MAP; vm.importUri(Uri.fromFile(f), f.name) }
+            }
             "planexit" -> vm.exitPlanner()
             "parcelclose" -> vm.survey.closeParcel()
             "fueltest" -> lifecycleScope.launch {

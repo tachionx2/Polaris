@@ -137,6 +137,28 @@ pois_test() {
   tapText "Chiudi ricerca"; sleep 3
   shot A11_clean
 }
+# condivisione di un tragitto a più tappe: testo, file, riapertura da collegamento e da file
+share_test() {
+  deep "polaris://route?v=1\&m=CAR\&s=45.06280,7.67870,Porta%20Nuova\&s=45.07330,7.68650,Mole%20Antonelliana\&s=45.05890,7.69750,Parco%20del%20Valentino"; sleep 14
+  shot R1_shared_link_opened
+  tapText "Condividi"; sleep 3
+  shot R2_share_sheet
+  adb shell input keyevent 4 < /dev/null; sleep 2
+  deep "polaris://routesharetest?open=1"; sleep 5
+  shot R3_file_dialog
+  tapText "Naviga con le tappe"; sleep 12
+  shot R4_file_reopened
+  deep "polaris://routesharetest?open=1"; sleep 5
+  tapText "Salva come traccia"; sleep 6
+  shot R5_file_as_track
+  adb shell input keyevent 4 < /dev/null; sleep 2
+  deep "polaris://end"; sleep 2
+}
+if [ -f tools/emu-share ]; then
+  share_test
+  adb logcat -d > $OUT/logcat.txt
+  exit 0
+fi
 # freccia della posizione su ogni tipo di mappa
 puck_test() {
   deep "polaris://cadastre?on=0\&ll=45.0705,7.6870\&z=16.5\&layer=SATELLITE"; sleep 14; shot Z1_puck_satellite
@@ -509,6 +531,7 @@ deep "polaris://end"; sleep 3
 survey_test
 trails_test
 pois_test
+share_test
 puck_test
 screen_test
 adb logcat -d > $OUT/logcat.txt

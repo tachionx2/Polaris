@@ -1143,8 +1143,72 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         navigateTo(Place(tr("Inizio di ", "Start of ") + t.name, "", first))
     }
 
-    fun importUri(uri: Uri, name: String?) {
+    // ------------------------------ TRAGITTO CONDIVISO ------------------------------
+
+    /** Un file di tragitto appena aperto: si chiede se navigarlo con le tappe o tenerlo come traccia. */
+    class RouteFile(val shared: RouteShare.Shared, val uri: Uri, val name: String?)
+    val routeFile = MutableStateFlow<RouteFile?>(null)
+
+    /** Cosa si sta condividendo adesso: le tappe rimaste se si naviga, altrimenti il tragitto in preparazione. */
+    fun shareableRoute(): Triple<Stop?, List<Stop>, List<LL>>? {
+        val n = Core.nav.state.value
+        if (n.active && n.stops.isNotEmpty()) return Triple(null, n.stops, n.route?.points ?: emptyList())
+        val d = destinations.value
+        if (d.isEmpty()) return null
+        return Triple(origin.value, d, routes.value.getOrNull(routeIndex.value)?.points ?: emptyList())
+    }
+
+    fun routeShareText(): String? = shareableRoute()?.let { (o, st, _) ->
+        RouteShare.message(o, st, settings.value.vehicle, settings.value.shareName.ifBlank { null })
+    }
+
+    /** Scrive il file del tragitto (gpx o kml) nella cartella di condivisione. */
+    fun routeShareFile(format: String): java.io.File? {
+        val (o, st, line) = shareableRoute() ?: return null
+        val name = tr("Tragitto per ", "Route to ") + st.last().name
+        val safe = name.replace(Regex("[^A-Za-z0-9àèéìòù _-]"), "").trim().ifBlank { "tragitto" }.take(60)
+        val dir = java.io.File(getApplication<android.app.Application>().cacheDir, "share").apply { mkdirs() }
+        return runCatching {
+            if (format == "kml") {
+                val t = Track(id = "share", name = name, kind = com.tachionx.polaris.track.TrackKind.ITINERARY, vehicle = settings.value.vehicle.name,
+                    created = System.currentTimeMillis(), points = line.map { com.tachionx.polaris.track.TrackPoint(it.lat, it.lon) },
+                    waypoints = (listOfNotNull(o) + st).map { com.tachionx.polaris.track.Waypoint(it.ll.lat, it.ll.lon, it.name) })
+                java.io.File(dir, "$safe.kml").apply { writeText(Core.store.toKml(t)) }
+            } else java.io.File(dir, "$safe.gpx").apply { writeText(RouteShare.gpx(name, o, st, settings.value.vehicle, line)) }
+        }.onFailure { android.util.Log.i("POLAPP", "route file error $it") }.getOrNull()
+    }
+
+    /** Apre un tragitto ricevuto: stesse tappe nello stesso ordine, pronto da avviare (o aggiunto in coda se si sta già navigando). */
+    fun openSharedRoute(r: RouteShare.Shared) {
+        android.util.Log.i("POLAPP", "shared route: origin=${r.origin?.name} stops=${r.stops.size} ${r.stops.joinToString { it.name }}")
+        routeFile.value = null
+        if (Core.nav.state.value.active) {
+            r.stops.forEach { Core.nav.addStop(it) }
+            Core.toast(tr("Tappe aggiunte al viaggio in corso: ", "Stops added to the current trip: ") + r.stops.size)
+            return
+        }
+        destinations.value = r.stops
+        origin.value = r.origin
+        sheet.value = Sheet.NONE
+        planRoute()
+        Core.toast(tr("Tragitto ricevuto: ", "Route received: ") + r.stops.size + tr(if (r.stops.size == 1) " destinazione" else " tappe", if (r.stops.size == 1) " destination" else " stops"))
+    }
+
+    fun importUri(uri: Uri, name: String?, asTrack: Boolean = false) {
         viewModelScope.launch {
+            // un file di tragitto creato da Polaris contiene il suo collegamento: si può navigare con le tappe
+            if (!asTrack) {
+                val shared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        getApplication<android.app.Application>().contentResolver.openInputStream(uri)?.use { ins ->
+                            val buf = ByteArray(16384); val n = ins.read(buf)
+                            if (n > 0) RouteShare.find(String(buf, 0, n, Charsets.UTF_8)) else null
+                        }
+                    }.getOrNull()
+                }
+                if (shared != null) { routeFile.value = RouteFile(shared, uri, name); return@launch }
+            }
+            routeFile.value = null
             val t = runCatching { Core.store.import(uri, name) }.getOrNull()
             if (t == null) Core.toast(tr("File non riconosciuto (GPX, KML o .polaris)", "Unrecognised file (GPX, KML or .polaris)"))
             else { Core.toast(tr("Importato: ", "Imported: ") + t.name); openTrack(t); showTrack(t) }

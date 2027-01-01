@@ -255,6 +255,16 @@ fun MainScreen(vm: MainVm) {
     val fuelBusy by vm.stationsLoading.collectAsState()
     val poiErr by vm.poiError.collectAsState()
     WaypointEditorHost(vm)
+    // file di tragitto appena aperto: navigarlo con le tappe oppure tenerlo come traccia
+    vm.routeFile.collectAsState().value?.let { rf ->
+        AlertDialog(
+            onDismissRequest = { vm.routeFile.value = null },
+            title = { Text(tr("Tragitto condiviso", "Shared route")) },
+            text = { Text(rf.shared.stops.mapIndexed { i, s -> (if (i == rf.shared.stops.lastIndex) "🏁 " else "${i + 1}. ") + s.name }.joinToString("\n")) },
+            confirmButton = { androidx.compose.material3.TextButton({ vm.openSharedRoute(rf.shared) }) { Text(tr("Naviga con le tappe", "Navigate with stops")) } },
+            dismissButton = { androidx.compose.material3.TextButton({ vm.importUri(rf.uri, rf.name, asTrack = true) }) { Text(tr("Salva come traccia", "Save as track")) } },
+        )
+    }
     val stake by vm.survey.stake.collectAsState()
     val parcel by vm.survey.parcel.collectAsState()
     val cadHint by vm.survey.cadHint.collectAsState()
