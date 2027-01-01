@@ -931,7 +931,7 @@ private fun PipOverlay(nav: com.tachionx.polaris.nav.NavState, kmh: Float, recor
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (nav.rerouting) "…" else Geo.formatDist(nav.distToNext), color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(nav.next?.streets?.ifBlank { null } ?: nav.next?.instruction ?: "", color = pal.textDim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(nav.next?.streets?.ifBlank { null } ?: nav.next?.instruction ?: "", color = pal.textDim, fontSize = 10.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
             Text(Geo.formatDuration(nav.remainingS) + " · " + Geo.formatDist(nav.remainingM), color = pal.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
