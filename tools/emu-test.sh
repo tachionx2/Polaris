@@ -137,6 +137,43 @@ pois_test() {
   tapText "Chiudi ricerca"; sleep 3
   shot A11_clean
 }
+# blocco schermo (con PIN vero), finestra ridotta, orizzontale
+screen_test() {
+  land; sleep 2; shot W1_land_map
+  tapText "Bar"; sleep 14; shot W2_land_search_list
+  tapText "Vedi sulla mappa"; sleep 4; shot W3_land_search_map
+  tapText "Elenco"; sleep 3; tapText "Chiudi ricerca"; sleep 3
+  port
+  adb shell locksettings set-pin 1234 < /dev/null; sleep 2
+  # a mappa ferma, opzione "sempre" spenta: dopo spento/acceso deve comparire il blocco schermo
+  adb shell input keyevent 26 < /dev/null; sleep 3; adb shell input keyevent 26 < /dev/null; sleep 3
+  shot W4_lock_map_default
+  adb shell input keyevent 82 < /dev/null; sleep 2; adb shell input text 1234 < /dev/null; adb shell input keyevent 66 < /dev/null; sleep 4
+  # con l'HUD (come in navigazione): Polaris deve restare sopra il blocco
+  deep "polaris://hud"; sleep 3
+  adb shell input keyevent 26 < /dev/null; sleep 3; adb shell input keyevent 26 < /dev/null; sleep 3
+  shot W5_lock_hud
+  adb shell input keyevent 82 < /dev/null; sleep 2; adb shell input text 1234 < /dev/null; adb shell input keyevent 66 < /dev/null; sleep 4
+  deep "polaris://end"; sleep 2
+  # opzione "sempre": sopra il blocco anche a mappa ferma
+  deep "polaris://lockopt?always=1\&pip=2"; sleep 2
+  adb shell input keyevent 26 < /dev/null; sleep 3; adb shell input keyevent 26 < /dev/null; sleep 3
+  shot W6_lock_map_always
+  adb shell input keyevent 82 < /dev/null; sleep 2; adb shell input text 1234 < /dev/null; adb shell input keyevent 66 < /dev/null; sleep 4
+  adb shell locksettings clear --old 1234 < /dev/null; sleep 2
+  # finestra ridotta: Home
+  adb shell input keyevent 3 < /dev/null; sleep 5
+  shot W7_pip_home
+  adb shell am start -n $PKG/.MainActivity < /dev/null; sleep 4
+  shot W8_back_full
+  deep "polaris://lockopt?always=0\&pip=1"; sleep 2
+}
+if [ -f tools/emu-screen ]; then
+  screen_test
+  adb logcat -d > $OUT/logcat.txt
+  grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
+  exit 0
+fi
 if [ -f tools/emu-pois ]; then
   pois_test
   adb logcat -d > $OUT/logcat.txt
@@ -447,6 +484,7 @@ deep "polaris://end"; sleep 3
 survey_test
 trails_test
 pois_test
+screen_test
 adb logcat -d > $OUT/logcat.txt
 grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt
 echo "--- errori ---"; cat $OUT/errors.txt

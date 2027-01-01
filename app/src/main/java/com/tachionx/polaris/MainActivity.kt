@@ -64,10 +64,17 @@ class MainActivity : ComponentActivity() {
         // Come Google Maps: durante navigazione, HUD e registrazione Polaris resta visibile e usabile sopra
         // il blocco schermo (per uscire dall'app serve comunque sbloccare il telefono). Non legato a STARTED:
         // deve valere proprio quando lo schermo si spegne e si riaccende.
+        // "In attività" = si sta navigando, registrando, seguendo una traccia o raggiungendo un punto, oppure c'è l'HUD.
+        val busy = combine(Core.nav.state, Core.recorder.self, Core.recorder.friend, vm.mode,
+            combine(Core.follow, vm.survey.stake) { fo, st -> fo != null || st != null }) { n, s, f, m, other ->
+            n.active || s != null || f != null || m == Mode.HUD || other
+        }
         lifecycleScope.launch {
-            combine(Core.nav.state, Core.recorder.self, Core.recorder.friend, vm.mode, Core.settings.state) { n, s, f, m, p ->
-                p.overLockScreen && (n.active || s != null || f != null || m == Mode.HUD)
-            }.collect { on -> showOverLock(on) }
+            combine(busy, Core.settings.state) { b, p -> p.overLockScreen && (b || p.overLockAlways) }.collect { on -> showOverLock(on) }
+        }
+        // Finestra ridotta (picture-in-picture): uscendo dall'app con Home o Indietro Polaris resta in un riquadro
+        lifecycleScope.launch {
+            combine(busy, Core.settings.state) { b, p -> p.pip == 2 || (p.pip == 1 && b) }.collect { on -> pipWanted = on; updatePip() }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -78,6 +85,44 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // ------------------------------ FINESTRA RIDOTTA ------------------------------
+
+    private var pipWanted = false
+    private fun pipSupported() = Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    @androidx.annotation.RequiresApi(26)
+    private fun pipParams(): android.app.PictureInPictureParams {
+        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(4, 5))
+        // da Android 12 è il sistema a ridurre la finestra da solo quando si torna alla schermata Home
+        if (Build.VERSION.SDK_INT >= 31) { b.setAutoEnterEnabled(pipWanted); b.setSeamlessResizeEnabled(true) }
+        return b.build()
+    }
+
+    private fun updatePip() {
+        if (pipSupported()) runCatching { setPictureInPictureParams(pipParams()) }
+    }
+
+    /** Riduce Polaris a finestra. Restituisce false se non si può (o non è richiesto). */
+    fun enterPip(): Boolean {
+        if (!pipWanted || !pipSupported() || isInPictureInPictureMode) return false
+        return runCatching { enterPictureInPictureMode(pipParams()) }.getOrDefault(false)
+    }
+
+    /** Indietro dalla mappa: finestra ridotta se prevista, altrimenti l'app va in secondo piano (non si chiude mai). */
+    fun leave() { if (!enterPip()) moveTaskToBack(true) }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Home / cambio app: prima di Android 12 la finestra ridotta va chiesta qui
+        if (Build.VERSION.SDK_INT < 31) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        android.util.Log.i("POLAPP", "pip=$isInPictureInPictureMode")
+        vm.pip.value = isInPictureInPictureMode
     }
 
     private var overLock = false
@@ -264,6 +309,9 @@ class MainActivity : ComponentActivity() {
                 m.autoPoiAt(android.graphics.PointF(w / 2f, h / 2f))?.let { vm.showPlace(it) }
                     ?: fs.firstOrNull()?.let { f -> (f.geometry() as? org.maplibre.geojson.Point)?.let { g -> m.autoPoiAt(m.map.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(g.latitude(), g.longitude()))) } }?.let { vm.showPlace(it) }
             }
+            // prove: finestra ridotta a comando, e opzioni blocco schermo / finestra
+            "pip" -> { android.util.Log.i("POLAPP", "pip request wanted=$pipWanted supported=${pipSupported()} -> " + enterPip()) }
+            "lockopt" -> vm.settings.update { it.copy(overLockAlways = u.getQueryParameter("always") == "1", pip = u.getQueryParameter("pip")?.toIntOrNull() ?: it.pip) }
             "planexit" -> vm.exitPlanner()
             "parcelclose" -> vm.survey.closeParcel()
             "fueltest" -> lifecycleScope.launch {

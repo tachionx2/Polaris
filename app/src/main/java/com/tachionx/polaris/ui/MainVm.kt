@@ -82,6 +82,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     /** Altezze (px) della finestra e dei pannelli in basso, per centrare il mirino nella mappa visibile. */
     val rootPx = MutableStateFlow(0)
+    /** L'app è ridotta a finestra (picture-in-picture): si mostra solo la mappa con l'essenziale. */
+    val pip = MutableStateFlow(false)
     val bottomPx = MutableStateFlow(0)
 
     // Mirino: punto al centro della mappa e suo indirizzo

@@ -115,6 +115,14 @@ fun SettingsSheet(vm: MainVm) {
             tr("Navigazione e registrazione restano visibili e usabili anche a telefono bloccato; per uscire dall'app serve sbloccare.",
                 "Navigation and recording stay visible and usable while locked; unlock to leave the app."),
             p.overLockScreen) { v -> up { it.copy(overLockScreen = v) } }
+        if (p.overLockScreen) Toggle(tr("…sempre, anche a mappa ferma", "…always, even with no navigation"),
+            tr("Polaris resta sopra il blocco schermo ogni volta che è aperto. Chi prende il telefono bloccato può vedere mappa, ricerche e luoghi salvati.",
+                "Polaris stays over the lock screen whenever it is open. Anyone holding the locked phone can see the map, searches and saved places."),
+            p.overLockAlways) { v -> up { it.copy(overLockAlways = v) } }
+        Text(tr("Finestra ridotta quando esci dall'app", "Small window when leaving the app"), color = pal.text, fontSize = 15.sp, modifier = Modifier.padding(top = 12.dp))
+        Text(tr("Polaris continua in un riquadro sopra le altre app: si sposta col dito, un tocco lo riporta a schermo intero.",
+            "Polaris keeps running in a small window over other apps: drag to move it, tap to return to full screen."), color = pal.textDim, fontSize = 12.sp)
+        Choice(listOf(1, 2, 0), p.pip, { when (it) { 1 -> tr("In viaggio", "While travelling"); 2 -> tr("Sempre", "Always"); else -> tr("Mai", "Never") } }) { v -> up { it.copy(pip = v) } }
 
         SectionTitle(tr("Veicolo", "Vehicle"))
         Choice(Vehicle.entries, p.vehicle, { it.label }, { it.emoji }) { v -> up { it.copy(vehicle = v) } }

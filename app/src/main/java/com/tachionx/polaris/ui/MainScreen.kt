@@ -148,6 +148,7 @@ fun MainScreen(vm: MainVm) {
     val land = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val sideW = minOf(360f, LocalConfiguration.current.screenWidthDp * 0.46f).dp
     var landLeftPx by remember { mutableIntStateOf(0) }
+    var landBarPx by remember { mutableIntStateOf(0) }
     var landBottomPx by remember { mutableIntStateOf(0) }
     val safeStart = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
     val safeEnd = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
@@ -163,7 +164,8 @@ fun MainScreen(vm: MainVm) {
 
     // Stile della mappa
     val ready by mapReady
-    LaunchedEffect(land, landLeftPx, ready) { vm.map?.focusLeftPx = if (land) landLeftPx else 0 }
+    var landWideNow by remember { mutableStateOf(false) }
+    LaunchedEffect(land, landLeftPx, ready, landWideNow) { vm.map?.focusLeftPx = if (land && !landWideNow) landLeftPx else 0 }
     LaunchedEffect(ready, p.layer, dark, p.seamarks) {
         if (!ready) return@LaunchedEffect
         val json = MapStyles.styleJson(p.layer, dark, p.seamarks)
@@ -278,9 +280,13 @@ fun MainScreen(vm: MainVm) {
             mode == Mode.HUD -> vm.mode.value = if (nav.active) Mode.NAV else Mode.MAP
             mode == Mode.PREVIEW -> vm.minimizePreview()
             mode == Mode.MAP && selectedPlace != null -> vm.dismissSelected()
-            else -> activity?.moveTaskToBack(true)
+            else -> (activity as? com.tachionx.polaris.MainActivity)?.leave() ?: activity?.moveTaskToBack(true)
         }
     }
+    val pip by vm.pip.collectAsState()
+    LaunchedEffect(pip) { if (pip) { vm.bottomPx.value = 0; vm.map?.focusLeftPx = 0; vm.followUser.value = true } }
+    // orizzontale, mappa libera: ricerca e luoghi rapidi su una riga in alto, barra compatta in basso → la mappa resta centrata
+    val landWide = land && mode == Mode.MAP && vm.pick.collectAsState().value == null && stake == null && parcel == null && trackPrev == null
 
     PolarisTheme(pal) {
         if (mode == Mode.HUD) {
@@ -295,6 +301,50 @@ fun MainScreen(vm: MainVm) {
         Box(Modifier.fillMaxSize().background(pal.bg).onGloballyPositioned { vm.rootPx.value = it.size.height }
             .semantics { testTagsAsResourceId = true }) {
             MapHost(vm, mapReady, Modifier.fillMaxSize())
+            androidx.compose.runtime.SideEffect { landWideNow = landWide && !pip }
+            if (pip) PipOverlay(nav, fix?.kmh ?: 0f, recording, p.knots || p.vehicle == Vehicle.BOAT) else {
+
+            // ricerca e luoghi rapidi: in verticale dentro la colonna in alto, in orizzontale su un'unica riga larga
+            val searchBar: @Composable (Modifier, Boolean) -> Unit = { m, small ->
+                Row(
+                    m.satin(pal, RoundedCornerShape(26.dp)).clickable { vm.openSearch(SearchFor.DEST) }
+                        .padding(horizontal = if (small) 14.dp else 16.dp, vertical = if (small) 9.dp else 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Search, null, tint = pal.textDim)
+                    Spacer(Modifier.width(10.dp))
+                    Text(tr("Dove vuoi andare?", "Where to?"), color = pal.textDim, fontSize = if (small) 15.sp else 16.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    MicIcon(pal.accent, size = 26.dp) { dictateMain() }
+                    Spacer(Modifier.width(6.dp))
+                    Text(p.vehicle.emoji, fontSize = 18.sp, modifier = Modifier.clickable {
+                        val vs = Vehicle.entries
+                        val nv = vs[(p.vehicle.ordinal + 1) % vs.size]
+                        vm.settings.update { it.copy(vehicle = nv) }
+                        Core.toast(nv.label)
+                    })
+                }
+            }
+            val quickPills: @Composable (Modifier) -> Unit = { m ->
+                Row(m.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (parkingSpot != null) Pill(tr("Il mio veicolo", "My vehicle"), emoji = "🅿️") { vm.showParking() }
+                    else Pill(tr("Parcheggio qui", "Park here"), emoji = "🅿️") { vm.saveParking() }
+                    listOf("fuel", "cafe", "food", "parking", "super", "pharmacy", "hospital", "sight").forEach { id ->
+                        Overpass.categories.firstOrNull { it.id == id }?.let { c ->
+                            if (c.id == "fuel") Pill(c.label, emoji = c.emoji) { vm.loadFuel() }
+                            else Pill(c.label, emoji = c.emoji) { vm.searchCategory(c) }
+                        }
+                    }
+                }
+            }
+            if (land && mode == Mode.MAP) {
+                // fino ai pulsanti di destra: la barra ha larghezza fissa, i luoghi rapidi scorrono nello spazio che resta
+                Row(Modifier.align(Alignment.TopStart).then(safeStart).fillMaxWidth().statusBarsPadding().padding(start = 10.dp, end = 74.dp, top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    searchBar(Modifier.width(sideW - 20.dp), true)
+                    Spacer(Modifier.width(10.dp))
+                    quickPills(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)))
+                }
+            }
 
             // ---------------- ALTO ----------------
             val topMaxDp = with(LocalDensity.current) { (vm.rootPx.collectAsState().value - landBottomPx).coerceAtLeast(0).toDp() }.coerceAtLeast(90.dp)
@@ -312,32 +362,10 @@ fun MainScreen(vm: MainVm) {
                         }
                     }
                     Mode.MAP -> {
-                        Row(
-                            Modifier.fillMaxWidth().satin(pal, RoundedCornerShape(26.dp)).clickable { vm.openSearch(SearchFor.DEST) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Filled.Search, null, tint = pal.textDim)
-                            Spacer(Modifier.width(10.dp))
-                            Text(tr("Dove vuoi andare?", "Where to?"), color = pal.textDim, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                            MicIcon(pal.accent, size = 26.dp) { dictateMain() }
-                            Spacer(Modifier.width(6.dp))
-                            Text(p.vehicle.emoji, fontSize = 18.sp, modifier = Modifier.clickable {
-                                val vs = Vehicle.entries
-                                val nv = vs[(p.vehicle.ordinal + 1) % vs.size]
-                                vm.settings.update { it.copy(vehicle = nv) }
-                                Core.toast(nv.label)
-                            })
-                        }
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (parkingSpot != null) Pill(tr("Il mio veicolo", "My vehicle"), emoji = "🅿️") { vm.showParking() }
-                            else Pill(tr("Parcheggio qui", "Park here"), emoji = "🅿️") { vm.saveParking() }
-                            listOf("fuel", "cafe", "food", "parking", "super", "pharmacy", "hospital", "sight").forEach { id ->
-                                Overpass.categories.firstOrNull { it.id == id }?.let { c ->
-                                    if (c.id == "fuel") Pill(c.label, emoji = c.emoji) { vm.loadFuel() }
-                                    else Pill(c.label, emoji = c.emoji) { vm.searchCategory(c) }
-                                }
-                            }
+                        if (land) Spacer(Modifier.height(46.dp))
+                        else {
+                            searchBar(Modifier.fillMaxWidth(), false)
+                            quickPills(Modifier.padding(top = 8.dp))
                         }
                     }
                     else -> {}
@@ -634,9 +662,11 @@ fun MainScreen(vm: MainVm) {
             val plainBottom = pick == null && stake == null && !((trackPrev != null || parcel != null) && mode == Mode.MAP)
             val scrollIfLand = if (land) Modifier.verticalScroll(rememberScrollState()) else Modifier
             Column(
-                (if (land) Modifier.align(Alignment.BottomStart).then(safeStart).width(sideW).statusBarsPadding()
+                (if (landWide) Modifier.align(Alignment.BottomStart).then(safeStart)
+                else if (land) Modifier.align(Alignment.BottomStart).then(safeStart).width(sideW).statusBarsPadding()
                 else Modifier.align(Alignment.BottomCenter).fillMaxWidth())
                     .onGloballyPositioned {
+                        landBarPx = (it.positionInRoot().x + it.size.width).toInt()
                         // in orizzontale i riquadri stanno a sinistra: sotto la mappa non c'è niente da compensare
                         if (land) { landBottomPx = it.size.height; vm.bottomPx.value = 0 } else { landBottomPx = 0; vm.bottomPx.value = it.size.height }
                     }) {
@@ -661,16 +691,17 @@ fun MainScreen(vm: MainVm) {
                 }
                 when (mode) {
                     Mode.MAP -> Row(
-                        Modifier.fillMaxWidth().then(navBottom).padding(horizontal = if (land) 10.dp else 12.dp).padding(bottom = if (land) 6.dp else 10.dp)
-                            .satin(pal, RoundedCornerShape(24.dp)).padding(vertical = if (land) 2.dp else 6.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        (if (land) Modifier else Modifier.fillMaxWidth()).then(navBottom).padding(horizontal = if (land) 10.dp else 12.dp).padding(bottom = if (land) 6.dp else 10.dp)
+                            .satin(pal, RoundedCornerShape(24.dp)).padding(vertical = if (land) 2.dp else 6.dp, horizontal = if (land) 4.dp else 0.dp),
+                        horizontalArrangement = if (land) Arrangement.spacedBy(2.dp) else Arrangement.SpaceEvenly,
                     ) {
-                        BarItem(Icons.Filled.Route, tr("Tracce", "Tracks")) { vm.open(Sheet.TRACKS) }
+                        // in orizzontale solo le icone: la barra occupa un angolo invece di mezza larghezza
+                        BarItem(Icons.Filled.Route, tr("Tracce", "Tracks"), small = land) { vm.open(Sheet.TRACKS) }
                         BarItem(Icons.Filled.FiberManualRecord, if (recording) tr("In corso", "Recording") else tr("Registra", "Record"),
-                            tint = if (recording) pal.danger else null) { vm.openRecord() }
-                        BarItem(Icons.Filled.Edit, tr("Disegna", "Draw")) { vm.startPlanner() }
-                        BarItem(null, "Head-up", label = "HUD") { vm.mode.value = Mode.HUD }
-                        BarItem(Icons.Filled.Settings, tr("Opzioni", "Settings")) { vm.open(Sheet.SETTINGS) }
+                            tint = if (recording) pal.danger else null, small = land) { vm.openRecord() }
+                        BarItem(Icons.Filled.Edit, tr("Disegna", "Draw"), small = land) { vm.startPlanner() }
+                        BarItem(null, "Head-up", label = "HUD", small = land) { vm.mode.value = Mode.HUD }
+                        BarItem(Icons.Filled.Settings, tr("Opzioni", "Settings"), small = land) { vm.open(Sheet.SETTINGS) }
                     }
                     Mode.NAV -> Box(navBottom) {
                         NavBottomBar(
@@ -697,7 +728,7 @@ fun MainScreen(vm: MainVm) {
             }
             // In orizzontale: tachimetro appena a destra dei riquadri, registrazione/segna punto/SOS in basso a destra
             if (land && plainBottom && (mode == Mode.MAP || mode == Mode.NAV)) {
-                val leftDp = with(LocalDensity.current) { landLeftPx.toDp() }
+                val leftDp = with(LocalDensity.current) { (if (landWide) landBarPx else landLeftPx).toDp() }
                 Box(Modifier.align(Alignment.BottomStart).then(navBottom).padding(start = leftDp + 8.dp, bottom = 8.dp)) { speedPart() }
                 Row(Modifier.align(Alignment.BottomEnd).then(safeEnd).then(navBottom).padding(end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                     if (recording) RecordingChip { vm.openRecord() }
@@ -709,10 +740,11 @@ fun MainScreen(vm: MainVm) {
             AnimatedVisibility(notice != null, Modifier.align(Alignment.Center), enter = fadeIn(), exit = fadeOut()) {
                 Text(notice ?: "", color = pal.text, fontSize = 14.sp, modifier = Modifier.satin(pal, RoundedCornerShape(16.dp)).padding(horizontal = 18.dp, vertical = 12.dp))
             }
+            }   // fine del ramo "schermo normale" (non finestra ridotta)
         }
 
         // ---------------- SCHEDE ----------------
-        if (sheet != Sheet.NONE) {
+        if (sheet != Sheet.NONE && !pip) {
             val state = rememberModalBottomSheetState(skipPartiallyExpanded = sheet in listOf(Sheet.SETTINGS, Sheet.DASH, Sheet.TRACK, Sheet.SEARCH, Sheet.ADD_STOP, Sheet.RECORD, Sheet.FITNESS))
             ModalBottomSheet(
                 onDismissRequest = { vm.close() }, sheetState = state,
@@ -872,15 +904,46 @@ fun PickPanel(vm: MainVm) {
 }
 
 @Composable
-private fun BarItem(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: String, label: String? = null, tint: Color? = null, onClick: () -> Unit) {
+private fun BarItem(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: String, label: String? = null, tint: Color? = null, small: Boolean = false, onClick: () -> Unit) {
     val pal = LocalPal.current
     Column(
-        Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+        Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = if (small) 12.dp else 10.dp, vertical = if (small) 9.dp else 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (icon != null) Icon(icon, text, tint = tint ?: pal.text, modifier = Modifier.size(24.dp))
         else Text(label ?: "", color = tint ?: pal.text, fontWeight = FontWeight.Black, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp))
-        Text(text, color = pal.textDim, fontSize = 11.sp)
+        // small = schermo in orizzontale: solo l'icona (il nome resta come descrizione per chi usa l'assistente vocale)
+        if (!small) Text(text, color = pal.textDim, fontSize = 11.sp)
+    }
+}
+
+/** Finestra ridotta: sopra la mappa solo l'essenziale (prossima svolta e arrivo, oppure la velocità). */
+@Composable
+private fun PipOverlay(nav: com.tachionx.polaris.nav.NavState, kmh: Float, recording: Boolean, knots: Boolean) {
+    val pal = LocalPal.current
+    Box(Modifier.fillMaxSize()) {
+        if (nav.active) {
+            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(6.dp).clip(RoundedCornerShape(14.dp)).background(pal.surface.copy(alpha = 0.94f)).padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(pal.accent), contentAlignment = Alignment.Center) {
+                    ManeuverArrow(nav.next, pal.onAccent, size = 28.dp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (nav.rerouting) "…" else Geo.formatDist(nav.distToNext), color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(nav.next?.streets?.ifBlank { null } ?: nav.next?.instruction ?: "", color = pal.textDim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(Geo.formatDuration(nav.remainingS) + " · " + Geo.formatDist(nav.remainingM), color = pal.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(6.dp).clip(RoundedCornerShape(10.dp)).background(pal.surface.copy(alpha = 0.94f)).padding(horizontal = 8.dp, vertical = 4.dp))
+        } else {
+            Row(Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(10.dp)).background(pal.surface.copy(alpha = 0.94f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (recording) { Box(Modifier.size(8.dp).clip(CircleShape).background(pal.danger)); Spacer(Modifier.width(6.dp)) }
+                Text("${(if (knots) kmh / 1.852f else kmh).toInt()}", color = pal.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(if (knots) " kn" else " km/h", color = pal.textDim, fontSize = 10.sp)
+            }
+        }
     }
 }
 

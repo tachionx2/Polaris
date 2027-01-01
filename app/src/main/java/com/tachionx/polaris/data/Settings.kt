@@ -83,6 +83,10 @@ data class Prefs(
     val keepScreenOn: Boolean = true,
     /** Navigazione/registrazione visibili sopra il blocco schermo (come Google Maps). */
     val overLockScreen: Boolean = true,
+    /** Sopra il blocco schermo sempre, anche a mappa ferma (non solo in navigazione o registrazione). */
+    val overLockAlways: Boolean = false,
+    /** Finestra ridotta quando si esce dall'app: 0 mai, 1 in navigazione/registrazione, 2 sempre. */
+    val pip: Int = 1,
     val offTrackMeters: Int = 60,
     val english: Boolean = false,
     /** Avvisi autovelox completi anche dove la legge li limita (CH, DE, FR): scelta e responsabilità dell'utente. */
@@ -166,6 +170,8 @@ class Settings(ctx: Context) {
             knots = sp.getBoolean("knots", d.knots),
             keepScreenOn = sp.getBoolean("keepScreenOn", d.keepScreenOn),
             overLockScreen = sp.getBoolean("overLockScreen", d.overLockScreen),
+            overLockAlways = sp.getBoolean("overLockAlways", d.overLockAlways),
+            pip = sp.getInt("pip", d.pip),
             offTrackMeters = sp.getInt("offTrackMeters", d.offTrackMeters),
             english = sp.getBoolean("english", d.english),
             camerasEverywhere = sp.getBoolean("camerasEverywhere", d.camerasEverywhere),
@@ -226,6 +232,8 @@ class Settings(ctx: Context) {
             .putBoolean("knots", p.knots)
             .putBoolean("keepScreenOn", p.keepScreenOn)
             .putBoolean("overLockScreen", p.overLockScreen)
+            .putBoolean("overLockAlways", p.overLockAlways)
+            .putInt("pip", p.pip)
             .putInt("offTrackMeters", p.offTrackMeters)
             .putBoolean("english", p.english)
             .putBoolean("camerasEverywhere", p.camerasEverywhere)
