@@ -217,7 +217,8 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
         add(CircleLayer("stake-t2", "stake").withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point"))).withProperties(
             P.circleRadius(2.2f), P.circleColor(0xFFFF4FA3.toInt())))
         add(CircleLayer("puck-acc", "puck").withProperties(
-            P.circleRadius(Expression.get("accPx")), P.circleColor(pal.puck), P.circleOpacity(0.12f)))
+            P.circleRadius(Expression.get("accPx")), P.circleColor(pal.puck), P.circleOpacity(0.13f),
+            P.circleStrokeColor(pal.puck), P.circleStrokeWidth(1.2f), P.circleStrokeOpacity(0.45f)))
         add(SymbolLayer("puck-s", "puck").withProperties(
             P.iconImage("puck-arrow"), P.iconAllowOverlap(true), P.iconIgnorePlacement(true),
             P.iconRotate(Expression.get("bearing")), P.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
@@ -625,29 +626,33 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
     // ------------------------------ ICONE ------------------------------
 
     private fun arrowBitmap(color: Int, halo: Int): Bitmap {
-        // freccia di navigazione: punta = direzione di marcia, bordo bianco e ombra leggera per leggerla su ogni mappa
-        val s = (dp(44f)).toInt()
+        // freccia della posizione: punta = direzione di marcia. Colore pieno, bordo bianco spesso, filo scuro esterno
+        // e alone chiaro: si legge su ogni mappa, anche su foto satellitari di vegetazione.
+        val s = (dp(52f)).toInt()
         val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.color = halo
-        p.alpha = 70
-        c.drawCircle(s / 2f, s / 2f, s * 0.40f, p)
+        p.alpha = 95
+        c.drawCircle(s / 2f, s / 2f, s * 0.44f, p)
         val path = Path().apply {
-            moveTo(s * 0.5f, s * 0.12f)
-            lineTo(s * 0.80f, s * 0.82f)
-            lineTo(s * 0.5f, s * 0.66f)
-            lineTo(s * 0.20f, s * 0.82f)
+            moveTo(s * 0.5f, s * 0.13f)
+            lineTo(s * 0.79f, s * 0.80f)
+            lineTo(s * 0.5f, s * 0.65f)
+            lineTo(s * 0.21f, s * 0.80f)
             close()
         }
         p.alpha = 255
-        p.color = 0x55000000
         p.style = Paint.Style.STROKE
-        p.strokeWidth = dp(5f)
         p.strokeJoin = Paint.Join.ROUND
+        p.color = 0x66000000
+        p.strokeWidth = dp(7.5f)
         c.save(); c.translate(0f, dp(1.2f)); c.drawPath(path, p); c.restore()
+        p.color = 0xCC10131A.toInt()
+        p.strokeWidth = dp(6.2f)
+        c.drawPath(path, p)
         p.color = 0xFFFFFFFF.toInt()
-        p.strokeWidth = dp(3.2f)
+        p.strokeWidth = dp(4.6f)
         c.drawPath(path, p)
         p.color = color
         p.style = Paint.Style.FILL

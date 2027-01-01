@@ -137,6 +137,21 @@ pois_test() {
   tapText "Chiudi ricerca"; sleep 3
   shot A11_clean
 }
+# freccia della posizione su ogni tipo di mappa
+puck_test() {
+  deep "polaris://cadastre?on=0\&ll=45.0705,7.6870\&z=16.5\&layer=SATELLITE"; sleep 14; shot Z1_puck_satellite
+  fix 45.0345 7.7275; sleep 4
+  deep "polaris://cadastre?on=0\&ll=45.0345,7.7275\&z=16.5\&layer=TRAILS"; sleep 14; shot Z2_puck_woods
+  fix 45.0705 7.6870; sleep 4
+  deep "polaris://cadastre?on=0\&ll=45.0705,7.6870\&z=16.5\&layer=STREET"; sleep 10; shot Z3_puck_street
+  deep "polaris://theme?dark=1"; sleep 8; shot Z4_puck_dark
+  deep "polaris://theme?dark=0"; sleep 6
+}
+if [ -f tools/emu-puck ]; then
+  puck_test
+  adb logcat -d > $OUT/logcat.txt
+  exit 0
+fi
 # blocco schermo (con PIN vero), finestra ridotta, orizzontale
 screen_test() {
   land; sleep 2; shot W1_land_map
@@ -494,6 +509,7 @@ deep "polaris://end"; sleep 3
 survey_test
 trails_test
 pois_test
+puck_test
 screen_test
 adb logcat -d > $OUT/logcat.txt
 grep -nE "POLTEST|POLAPP|FATAL EXCEPTION|Fatal signal|Caused by" $OUT/logcat.txt | head -150 > $OUT/errors.txt

@@ -68,7 +68,9 @@ data class Pal(
             track = (if (dark) Color(0xFFFF7A45) else Color(0xFFC2471B)).toArgb(),
             follow = (if (dark) Color(0xFFB98CFF) else Color(0xFF6A3FB5)).toArgb(),
             planned = (if (dark) Color(0xFF7FD1B9) else Color(0xFF2F7D67)).toArgb(),
-            puck = accent.toArgb(), puckHalo = (if (dark) Color(0x332A211A) else Color(0x33FFFFFF)).toArgb(),
+            // freccia della posizione: blu acceso con bordo bianco, l'unico colore che stacca su mappa chiara, scura e su
+            // foto satellitari di campi e boschi (il verde e l'arancio del tema vi si confondevano)
+            puck = Color(0xFF1565FF).toArgb(), puckHalo = Color(0xFFFFFFFF).toArgb(),
             stop = (if (dark) Color(0xFF7FD1B9) else Color(0xFF3E6B48)).toArgb(),
             // risultati di ricerca: colore acceso, ben visibile su mappa chiara, scura e satellite
             poi = (if (dark) Color(0xFFFF6A3D) else Color(0xFFE8431F)).toArgb(),
