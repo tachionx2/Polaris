@@ -150,7 +150,8 @@ object Chargers {
         val t = e.optJSONObject("tags") ?: JSONObject()
         fun tag(k: String) = t.optString(k).takeIf { it.isNotBlank() }
         if (tag("access") in listOf("private", "no", "permit", "residents")) return null
-        if (tag("disused") == "yes" || tag("abandoned") == "yes" || t.has("disused:amenity")) return null
+        // fuori uso solo se lo è la colonnina stessa (molte stazioni hanno "disused:amenity=car_sharing": l'ex car sharing, non la ricarica)
+        if (tag("disused") == "yes" || tag("abandoned") == "yes" || tag("disused:amenity") == "charging_station") return null
         if (tag("motorcar") == "no" && (tag("bicycle") == "yes" || tag("scooter") == "yes")) return null
         val kw = HashMap<Plug, Double>()
         val count = HashMap<Plug, Int>()
