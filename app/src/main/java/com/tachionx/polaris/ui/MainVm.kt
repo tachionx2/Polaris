@@ -522,7 +522,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         android.util.Log.i("POLAPP", "planRoute dests=${destinations.value.size}")
         val electric = settings.value.vehicle == Vehicle.ECAR
         // cambiando mezzo spariscono le soste di ricarica messe da Polaris
-        if (!electric) { ev.card.value = null; ev.strip(destinations.value).let { if (it.size != destinations.value.size) destinations.value = it } }
+        if (!electric) { ev.cancel(); ev.strip(destinations.value).let { if (it.size != destinations.value.size) destinations.value = it } }
         val dests = destinations.value
         if (dests.isEmpty()) return
         val start = origin.value?.ll ?: myLL

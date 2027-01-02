@@ -94,7 +94,13 @@ class Ev(private val vm: MainVm) {
     /** Toglie le soste messe da Polaris (quando si cambia mezzo). */
     fun strip(dests: List<Stop>): List<Stop> = if (dests.none { isAuto(it) }) dests else dests.filterNot { isAuto(it) }
 
-    fun reset() { manual = false; auto.clear(); rejected.clear(); plannedDep.clear(); card.value = null; cache = null; shownRoute = null; shownProfile = null }
+    fun reset() { gen++; manual = false; auto.clear(); rejected.clear(); plannedDep.clear(); card.value = null; cache = null; shownRoute = null; shownProfile = null }
+
+    /** Numero dell'ultimo calcolo richiesto: quelli precedenti, ancora in corso, si fermano senza toccare nulla. */
+    private var gen = 0
+    private fun alive(my: Int) { if (my != gen) throw kotlinx.coroutines.CancellationException("calcolo superato") }
+    /** Ferma un eventuale calcolo in corso e toglie il riquadro (si è passati a un altro mezzo). */
+    fun cancel() { gen++; card.value = null }
 
     /** L'utente ha tolto o spostato una tappa: se c'erano soste di Polaris, da ora le gestisce lui. */
     fun userEdited(dests: List<Stop>) { if (on && dests.any { isAuto(it) }) manual = true }
@@ -148,6 +154,7 @@ class Ev(private val vm: MainVm) {
      * Restituisce i percorsi da mostrare e le tappe (con le soste di ricarica).
      */
     suspend fun route(start: LL, dests: List<Stop>): Pair<List<Route>, List<Stop>> {
+        val my = ++gen
         val p = prefs
         val car = EvCar.of(p)
         val soc0 = p.evSoc / 100.0
@@ -161,8 +168,11 @@ class Ev(private val vm: MainVm) {
             p.avoidFerries, p.avoidUnpaved, p.evKwh, p.evWhKm, p.evPlugs, p.evDcKw, p.evAcKw, p.evTesla, p.ocmKey, manual).joinToString("|")
         val b = cache?.takeIf { it.key == bkey } ?: run {
             val rs = Router.route(listOf(start) + base.map { it.ll }, p)
-            Base(bkey, rs, profileOf(rs.first(), car), null).also { cache = it }
+            val prof = profileOf(rs.first(), car)
+            alive(my)
+            Base(bkey, rs, prof, null).also { cache = it }
         }
+        alive(my)
         val r0 = b.routes.first()
         val ev0 = evaluate(r0, b.profile, base, car, soc0, res, cap)
         val fine = ev0.all { it.arrive >= res - 0.005 }
@@ -173,6 +183,7 @@ class Ev(private val vm: MainVm) {
         }
         card.value = EvCard(busy = tr("Cerco le colonnine lungo il percorso…", "Looking for chargers along the route…"), soc = p.evSoc)
         val chargers = b.chargers ?: runCatching { Chargers.along(r0.points, car, p.ocmKey) }.onFailure { android.util.Log.i("POLAPP", "ev chargers error $it") }.getOrNull()
+        alive(my)
         if (chargers == null) {
             auto.clear()
             publish(r0, b.profile, base, car, emptyList(), null,
@@ -185,6 +196,7 @@ class Ev(private val vm: MainVm) {
             val cs = Planner.candidates(r0, chargers, car, rejected)
             PlanKind.entries.map { Planner.plan(b.profile, car, soc0, res, cap, cs, it) }.filter { it.ok && it.stops.isNotEmpty() }.distinctBy { it.key } to cs
         }
+        alive(my)
         android.util.Log.i("POLAPP", "ev plan: chargers=${chargers.size} cands=${cands.size} options=" + options.joinToString { "${it.kind}:${it.stops.size}st/${it.chargeMin.toInt()}min" })
         if (options.isEmpty()) {
             auto.clear()
@@ -200,9 +212,10 @@ class Ev(private val vm: MainVm) {
         if (marks.isNotEmpty()) marks[marks.lastIndex] = Double.MAX_VALUE to base.last()
         chosen.stops.forEach { marks.add(it.d to Stop(it.ch.ll, it.ch.name, CHARGE)) }
         val merged = marks.sortedBy { it.first }.map { it.second }
-        auto.clear(); chosen.stops.forEach { auto.add(key(it.ch.ll)) }
         val fr = Router.route(listOf(start) + merged.map { it.ll }, p, alternates = false).first()
         val fp = profileOf(fr, car)
+        alive(my)
+        auto.clear(); chosen.stops.forEach { auto.add(key(it.ch.ll)) }
         publish(fr, fp, merged, car, options, chosen.kind, note = if (chosen.over) tr("In almeno una sosta serve ricaricare oltre il ${p.evMaxPct}%: le colonnine adatte sono distanti.",
             "At least one stop needs charging above ${p.evMaxPct}%: suitable chargers are far apart.") else null)
         return listOf(fr) to merged
