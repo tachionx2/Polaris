@@ -71,7 +71,7 @@ fun EvPreviewCard(vm: MainVm) {
         }
         c.arrive?.let { a ->
             Text(
-                (if (a > 0) tr("Arrivo con il $a%", "Arrive with $a%") else tr("La carica non basta per arrivare", "Not enough charge to arrive")) +
+                (if (a > 0 && c.stops.none { it.arrive <= 0 }) tr("Arrivo con il $a%", "Arrive with $a%") else tr("La carica non basta per arrivare", "Not enough charge to arrive")) +
                     "  ·  " + String.format(java.util.Locale.ITALY, if (c.kwh < 10) "%.1f kWh" else "%.0f kWh", c.kwh),
                 color = if (c.low) pal.danger else pal.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp),
             )
@@ -88,7 +88,8 @@ fun EvPreviewCard(vm: MainVm) {
                 Column(Modifier.weight(1f)) {
                     Text(s.name, color = pal.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        tr("arrivo ${s.arrive}% → ${s.depart}% · ${s.minutes} min", "arrive ${s.arrive}% → ${s.depart}% · ${s.minutes} min") + " · " +
+                        (if (s.arrive <= 0) tr("non ci arrivi con la carica attuale", "out of reach with the current charge")
+                        else tr("arrivo ${s.arrive}% → ${s.depart}% · ${s.minutes} min", "arrive ${s.arrive}% → ${s.depart}% · ${s.minutes} min")) + " · " +
                             Charger.kwText(s.kw) + " " + s.plug + (if (s.known) "" else tr(" (potenza stimata)", " (estimated power)")),
                         color = if (s.arrive < p.evMinPct) pal.danger else pal.textDim, fontSize = 12.sp,
                     )
@@ -198,7 +199,7 @@ fun EvFilterRow(vm: MainVm) {
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Pill(tr("Tutte", "All"), selected = f == "all") { vm.setEvFilter("all") }
         if (vm.ev.on) Pill(tr("Per la mia auto", "For my car"), emoji = "✅", selected = f == "ok") { vm.setEvFilter("ok") }
-        Pill(tr("Rapide ≥ 50 kW", "Fast ≥ 50 kW"), emoji = "⚡", selected = f == "fast") { vm.setEvFilter("fast") }
+        Pill(tr("Rapide", "Fast"), emoji = "⚡", selected = f == "fast") { vm.setEvFilter("fast") }
         Pill(tr("Ultra ≥ 150 kW", "Ultra ≥ 150 kW"), emoji = "🚀", selected = f == "ultra") { vm.setEvFilter("ultra") }
     }
 }

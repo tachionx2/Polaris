@@ -226,10 +226,14 @@ class Ev(private val vm: MainVm) {
             list.add(EvStop(s.name, s.ll, use.kw, use.plug.label, pct(e.arrive), pct(e.depart), e.minutes.roundToInt(), isAuto(s), use.known))
         }
         val low = ev.any { it.arrive < res - 0.005 }
+        // prima tappa a cui non si arriva proprio (carica finita per strada)
+        val short = if (ev.size == stops.size) ev.indexOfFirst { it.arrive <= 0.0 }.takeIf { it >= 0 }?.let { stops[it].name } else null
         shownRoute = r; shownProfile = profile
         card.value = EvCard(soc = p.evSoc, arrive = pct(ev.last().arrive), stops = list, chargeMin = list.sumOf { it.minutes }, options = options, chosen = chosen,
             manual = manual, low = low, kwh = profile.total, driveS = r.timeS,
-            note = note ?: if (low && manual) tr("Con queste soste la carica scende sotto il ${p.evMinPct}%.", "With these stops the charge drops below ${p.evMinPct}%.") else null)
+            note = note ?: if (short != null) tr("La carica finisce prima di arrivare a $short: aggiungi una ricarica prima, oppure tocca \"Ricalcola soste\".",
+                "The charge runs out before reaching $short: add a charge before it, or tap \"Recompute stops\".")
+            else if (low && manual) tr("Con queste soste la carica scende sotto il ${p.evMinPct}%.", "With these stops the charge drops below ${p.evMinPct}%.") else null)
         // posti liberi adesso alle soste scelte (solo con la chiave TomTom e dove il dato esiste)
         liveJob?.cancel()
         if (p.tomtomKey.isNotBlank() && list.isNotEmpty()) liveJob = vm.viewModelScope.launch {
@@ -444,14 +448,15 @@ class Ev(private val vm: MainVm) {
         val car = EvCar.of(prefs)
         return places.filter { pl ->
             val c = Chargers.byId(pl.tags["ev"]) ?: return@filter false
-            when (f) { "ok" -> c.usable(car) != null; "fast" -> c.maxKw >= 50; else -> c.maxKw >= 150 }
+            // rapide: prese in corrente continua (anche senza potenza dichiarata) o almeno 43 kW; ultra: almeno 150 kW dichiarati o stimati
+            when (f) { "ok" -> c.usable(car) != null; "fast" -> c.fast; else -> c.bestKw >= 150 }
         }
     }
 
     /** Etichetta sulla mappa: potenza e nome. */
     fun mapLabel(pl: Place): String {
         val c = Chargers.byId(pl.tags["ev"])
-        val kw = c?.maxKw?.takeIf { it > 0 }?.let { "${it.toInt()} kW" }
+        val kw = c?.bestKw?.takeIf { it > 0 }?.let { "${it.toInt()} kW" }
         return listOfNotNull(kw, pl.name.takeIf { it.length <= 22 && kw == null || it.length <= 14 }).joinToString(" ").ifBlank { "⚡" }
     }
 

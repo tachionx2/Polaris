@@ -37,13 +37,26 @@ data class Charger(
     val src: String,
 ) {
     val maxKw get() = kw.values.maxOrNull() ?: 0.0
+    /** Potenza dichiarata oppure, se manca, quella tipica della rete (Ionity, Tesla…): 0 se non si sa. */
+    val bestKw get() = if (maxKw > 0) maxKw else if (kw.keys.any { it.dc }) typical ?: 0.0 else 0.0
+    val fast get() = kw.keys.any { it.dc } || maxKw >= 43
+    /** Potenza tipica delle reti ad alta potenza più diffuse, usata solo quando la stazione non la dichiara. */
+    private val typical: Double? get() {
+        val n = ((operator ?: "") + " " + name).lowercase()
+        return when {
+            tesla -> 250.0
+            "ionity" in n -> 350.0
+            "fastned" in n || "free to x" in n || "freetox" in n || "electra" in n -> 300.0
+            else -> null
+        }
+    }
 
     fun usable(car: EvCar): Use? {
         if (tesla && !car.tesla) return null
         var best: Use? = null
         for ((p, k) in kw) {
             if (p !in car.plugs || (p.dc && car.dcKw < 1)) continue
-            val station = if (k > 0) k else if (p.dc) 50.0 else 11.0
+            val station = if (k > 0) k else if (p.dc) typical ?: 50.0 else 11.0
             val eff = if (p.dc) min(station, car.dcKw) else min(station, car.acKw)
             if (eff > 0 && (best == null || eff > best.kw)) best = Use(p, eff, station, k > 0)
         }
@@ -52,7 +65,8 @@ data class Charger(
 
     /** Riga descrittiva: potenza, prese, gestore, costo. */
     fun detail(): String = listOfNotNull(
-        if (maxKw > 0) "⚡ " + kwText(maxKw) else tr("⚡ potenza non indicata", "⚡ power not stated"),
+        if (maxKw > 0) "⚡ " + kwText(maxKw) else if (bestKw > 0) tr("⚡ circa ", "⚡ about ") + kwText(bestKw) else if (fast) tr("⚡ rapida, potenza non indicata", "⚡ fast, power not stated")
+        else tr("⚡ potenza non indicata", "⚡ power not stated"),
         Plug.entries.filter { it in kw }.joinToString(" · ") { p -> p.label + (count[p]?.takeIf { it > 1 }?.let { " ×$it" } ?: "") }.ifBlank { null },
         if (tesla) "Tesla Supercharger" else operator?.takeIf { it.isNotBlank() && !name.contains(it, true) },
         cost?.takeIf { it.isNotBlank() }?.let { "💶 " + it.take(40) },

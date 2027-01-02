@@ -541,6 +541,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         selected.value = null
         routing.value = true
         routeError.value = null
+        tripCost.value = null
         val gen = ++planGen
         viewModelScope.launch {
             val res = runCatching {

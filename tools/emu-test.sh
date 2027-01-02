@@ -208,7 +208,7 @@ ev_test() {
   deep "polaris://end"; sleep 4
   # colonnine: elenco, filtri, mappa, scheda
   fix 45.0705 7.6870; sleep 20
-  tapText "Ricarica EV"; sleep 25
+  tapText "Ricarica EV"; sleep 70
   shot E13_chargers_list
   tapText "Rapide"; sleep 4
   shot E14_fast_filter
