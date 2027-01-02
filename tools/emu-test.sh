@@ -212,11 +212,13 @@ ev_test() {
   shot E13_chargers_list
   tapText "Rapide"; sleep 4
   shot E14_fast_filter
+  tapText "Per la mia auto"; sleep 4
+  shot E14b_my_car_filter
   tapText "Tutte"; sleep 3
   tapText "Vedi sulla mappa"; sleep 5
   shot E15_chargers_map
   deep "polaris://sheet?name=POIS"; sleep 3
-  adb shell input tap 400 1500 < /dev/null; sleep 6
+  adb shell input tap 400 1900 < /dev/null; sleep 8
   shot E16_charger_place
   adb shell input keyevent 4 < /dev/null; sleep 2
   deep "polaris://sheet?name=POIS"; sleep 3

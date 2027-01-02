@@ -40,6 +40,8 @@ data class Charger(
     /** Potenza dichiarata oppure, se manca, quella tipica della rete (Ionity, Tesla…): 0 se non si sa. */
     val bestKw get() = if (maxKw > 0) maxKw else if (kw.keys.any { it.dc }) typical ?: 0.0 else 0.0
     val fast get() = kw.keys.any { it.dc } || maxKw >= 43
+    /** Nei dati non c'è scritto quali prese ha: non si può dire se va bene per una certa auto. */
+    val unknown get() = kw.isEmpty()
     /** Potenza tipica delle reti ad alta potenza più diffuse, usata solo quando la stazione non la dichiara. */
     private val typical: Double? get() {
         val n = ((operator ?: "") + " " + name).lowercase()
@@ -67,7 +69,8 @@ data class Charger(
     fun detail(): String = listOfNotNull(
         if (maxKw > 0) "⚡ " + kwText(maxKw) else if (bestKw > 0) tr("⚡ circa ", "⚡ about ") + kwText(bestKw) else if (fast) tr("⚡ rapida, potenza non indicata", "⚡ fast, power not stated")
         else tr("⚡ potenza non indicata", "⚡ power not stated"),
-        Plug.entries.filter { it in kw }.joinToString(" · ") { p -> p.label + (count[p]?.takeIf { it > 1 }?.let { " ×$it" } ?: "") }.ifBlank { null },
+        Plug.entries.filter { it in kw }.joinToString(" · ") { p -> p.label + (count[p]?.takeIf { it > 1 }?.let { " ×$it" } ?: "") }.ifBlank { null }
+            ?: points?.takeIf { it > 0 }?.let { if (it == 1) tr("1 punto di ricarica", "1 charging point") else tr("$it punti di ricarica", "$it charging points") },
         if (tesla) "Tesla Supercharger" else operator?.takeIf { it.isNotBlank() && !name.contains(it, true) },
         cost?.takeIf { it.isNotBlank() }?.let { "💶 " + it.take(40) },
     ).joinToString(" · ")
@@ -178,9 +181,24 @@ object Chargers {
             cnt(tag("capacity")) ?: count.values.sum().takeIf { it > 0 }, tesla, tag("charge") ?: tag("fee")?.takeIf { it == "no" }?.let { tr("gratuita", "free") }, "OSM")
     }
 
+    /** Solo per le prove automatiche: scrive nel registro un riassunto dei dati ricevuti. */
+    @Volatile var testLog = false
+
     private fun parseOsm(o: JSONObject): List<Charger> {
         val els = o.optJSONArray("elements") ?: return emptyList()
-        return (0 until els.length()).mapNotNull { runCatching { fromOsm(els.getJSONObject(it)) }.getOrNull() }
+        val out = (0 until els.length()).mapNotNull { runCatching { fromOsm(els.getJSONObject(it)) }.getOrNull() }
+        if (testLog) {
+            // solo nelle prove: quante stazioni dichiarano le prese, e come sono descritte quelle che non le dichiarano
+            android.util.Log.i("POLAPP", "chargers osm: n=${out.size} withPlugs=${out.count { !it.unknown }} withPower=${out.count { it.maxKw > 0 }} dc=${out.count { it.fast }}")
+            var shown = 0
+            for (i in 0 until els.length()) {
+                val t = els.getJSONObject(i).optJSONObject("tags") ?: continue
+                if (t.keys().asSequence().any { it.startsWith("socket:") }) continue
+                android.util.Log.i("POLAPP", "chargers osm untagged: " + t.toString().take(300))
+                if (++shown >= 6) break
+            }
+        }
+        return out
     }
 
     private fun coords(pts: List<LL>) = pts.joinToString(",") { String.format(Locale.US, "%.5f,%.5f", it.lat, it.lon) }

@@ -361,7 +361,7 @@ class MainActivity : ComponentActivity() {
                 }
                 android.util.Log.i("POLAPP", "ev set: " + vm.settings.value.let { "${it.vehicle} ${it.evModel} ${it.evKwh}kWh ${it.evWhKm}Wh/km dc=${it.evDcKw} plugs=${it.evPlugs} soc=${it.evSoc}" })
             }
-            "evselftest" -> android.util.Log.i("POLAPP", "evselftest " + runCatching { com.tachionx.polaris.ev.Planner.selfTest() }.getOrElse { "ERROR $it" })
+            "evselftest" -> { com.tachionx.polaris.ev.Chargers.testLog = true; android.util.Log.i("POLAPP", "evselftest " + runCatching { com.tachionx.polaris.ev.Planner.selfTest() }.getOrElse { "ERROR $it" }) }
             "evplan" -> vm.ev.choose(com.tachionx.polaris.ev.PlanKind.of(u.getQueryParameter("k") ?: ""))
             "evsoc" -> u.getQueryParameter("v")?.toIntOrNull()?.let { vm.ev.setSoc(it) }
             "evdialog" -> vm.ev.dialog.value = u.getQueryParameter("on") != "0"

@@ -216,8 +216,9 @@ fun EvPlaceExtras(vm: MainVm, place: com.tachionx.polaris.net.Place) {
     if (ch != null && vm.ev.on) {
         val use = remember(place, p.evPlugs, p.evDcKw, p.evAcKw, p.evTesla) { ch.usable(com.tachionx.polaris.ev.EvCar.of(p)) }
         Text(if (use != null) tr("✅ Adatta alla tua auto: ", "✅ Fits your car: ") + use.plug.label + tr(" fino a ", " up to ") + Charger.kwText(use.kw)
+            else if (ch.unknown) tr("❔ Prese non indicate nei dati: da verificare sul posto", "❔ Plugs not stated in the data: check on site")
             else tr("⛔ Nessuna presa adatta alla tua auto", "⛔ No plug matching your car"),
-            color = if (use != null) pal.good else pal.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            color = if (use != null) pal.good else if (ch.unknown) pal.textDim else pal.danger, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
     }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(tr("Durante la sosta:", "While charging:"), color = pal.textDim, fontSize = 12.sp)

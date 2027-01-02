@@ -476,7 +476,8 @@ class Ev(private val vm: MainVm) {
         return places.filter { pl ->
             val c = Chargers.byId(pl.tags["ev"]) ?: return@filter false
             // rapide: prese in corrente continua (anche senza potenza dichiarata) o almeno 43 kW; ultra: almeno 150 kW dichiarati o stimati
-            when (f) { "ok" -> c.usable(car) != null; "fast" -> c.fast; else -> c.bestKw >= 150 }
+            // per la mia auto: prese adatte, oppure prese non dichiarate nei dati (potrebbero andare bene: da verificare sul posto)
+            when (f) { "ok" -> c.usable(car) != null || c.unknown; "fast" -> c.fast; else -> c.bestKw >= 150 }
         }
     }
 
