@@ -90,6 +90,44 @@ object Chargers {
     fun byId(id: String?): Charger? = id?.let { seen[it] }
     fun near(ll: LL, maxM: Double = 90.0): Charger? = seen.values.filter { Geo.dist(it.ll, ll) < maxM }.minByOrNull { Geo.dist(it.ll, ll) }
 
+    // ---------------- copia sul telefono ----------------
+    // Le colonnine cambiano di rado: l'elenco scaricato per un percorso resta sul telefono. Entro un giorno si riusa senza
+    // chiedere di nuovo ai server; più vecchio serve solo quando i server non rispondono (meglio di niente).
+
+    private var dir: java.io.File? = null
+    fun init(cache: java.io.File) { dir = java.io.File(cache, "chargers").apply { mkdirs() } }
+
+    private fun toJson(c: Charger) = JSONObject().put("id", c.id).put("la", c.ll.lat).put("lo", c.ll.lon).put("n", c.name).put("op", c.operator ?: "")
+        .put("kw", JSONObject().also { o -> c.kw.forEach { (p, v) -> o.put(p.name, v) } })
+        .put("ct", JSONObject().also { o -> c.count.forEach { (p, v) -> o.put(p.name, v) } })
+        .put("pt", c.points ?: 0).put("t", c.tesla).put("c", c.cost ?: "").put("s", c.src)
+
+    private fun fromJson(o: JSONObject): Charger {
+        val kw = HashMap<Plug, Double>(); val ct = HashMap<Plug, Int>()
+        o.optJSONObject("kw")?.let { k -> Plug.entries.forEach { p -> if (k.has(p.name)) kw[p] = k.optDouble(p.name, 0.0) } }
+        o.optJSONObject("ct")?.let { k -> Plug.entries.forEach { p -> if (k.has(p.name)) ct[p] = k.optInt(p.name, 1) } }
+        return Charger(o.getString("id"), LL(o.getDouble("la"), o.getDouble("lo")), o.optString("n"), o.optString("op").ifBlank { null }, kw, ct,
+            o.optInt("pt").takeIf { it > 0 }, o.optBoolean("t"), o.optString("c").ifBlank { null }, o.optString("s"))
+    }
+
+    private fun cacheFile(key: String) = dir?.let { java.io.File(it, "c_" + Integer.toHexString(key.hashCode()) + ".json") }
+
+    private fun save(key: String, cs: List<Charger>) = runCatching {
+        val f = cacheFile(key) ?: return@runCatching
+        f.writeText(JSONObject().put("k", key).put("l", org.json.JSONArray().also { a -> cs.forEach { a.put(toJson(it)) } }).toString())
+        // al massimo 40 percorsi ricordati
+        dir?.listFiles()?.sortedByDescending { it.lastModified() }?.drop(40)?.forEach { it.delete() }
+    }
+
+    /** Elenco ricordato per questa chiave, se non più vecchio di [maxAgeMs]. */
+    private fun load(key: String, maxAgeMs: Long): List<Charger>? = runCatching {
+        val f = cacheFile(key)?.takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() < maxAgeMs } ?: return@runCatching null
+        val o = JSONObject(f.readText())
+        if (o.optString("k") != key) return@runCatching null
+        val a = o.getJSONArray("l")
+        (0 until a.length()).map { fromJson(a.getJSONObject(it)) }
+    }.getOrNull()
+
     // ---------------- OpenStreetMap ----------------
 
     private fun num(s: String?): Double? {
@@ -263,6 +301,9 @@ object Chargers {
     suspend fun along(points: List<LL>, car: EvCar?, ocmKey: String, radiusM: Int = 2500, fromIndex: Int = 0, maxKm: Double = 1600.0): List<Charger> {
         val line = thin(points, 2000.0, fromIndex, maxKm * 1000)
         if (line.size < 2) return emptyList()
+        val key = listOf(String.format(Locale.US, "%.2f,%.2f>%.2f,%.2f", line.first().lat, line.first().lon, line.last().lat, line.last().lon), line.size, radiusM,
+            car?.let { if (it.hasDc) "dc" else "ac" } ?: "all", ocmKey.isNotBlank()).joinToString("|")
+        load(key, 24 * 3600_000L)?.let { android.util.Log.i("POLAPP", "chargers along: from cache n=${it.size}"); remember(it); return it }
         val chunks = ArrayList<List<LL>>()
         var i = 0
         while (i < line.lastIndex) { val j = min(line.lastIndex, i + 125); chunks.add(line.subList(i, j + 1)); i = j }
@@ -277,10 +318,15 @@ object Chargers {
                 oc.addAll(ocm(p, ocmKey)); ocOk = true
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { android.util.Log.i("POLAPP", "ocm along error $e") }
         }
-        if (!osmOk && !ocOk) throw err ?: java.io.IOException("colonnine non disponibili")
+        if (!osmOk && !ocOk) {
+            // i server non rispondono: se questo percorso è già stato scaricato in passato si usa quell'elenco
+            load(key, 90L * 24 * 3600_000L)?.let { android.util.Log.i("POLAPP", "chargers along: servers down, old cache n=${it.size}"); remember(it); return it }
+            throw err ?: java.io.IOException("colonnine non disponibili")
+        }
         val all = merge(osm.distinctBy { it.id }, oc.distinctBy { it.id })
         android.util.Log.i("POLAPP", "chargers along: osm=${osm.size} ocm=${oc.size} merged=${all.size} chunks=${chunks.size}")
         remember(all)
+        if (all.isNotEmpty()) save(key, all)
         return all
     }
 

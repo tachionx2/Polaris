@@ -94,7 +94,7 @@ class Ev(private val vm: MainVm) {
     /** Toglie le soste messe da Polaris (quando si cambia mezzo). */
     fun strip(dests: List<Stop>): List<Stop> = if (dests.none { isAuto(it) }) dests else dests.filterNot { isAuto(it) }
 
-    fun reset() { gen++; manual = false; auto.clear(); rejected.clear(); plannedDep.clear(); card.value = null; cache = null; shownRoute = null; shownProfile = null }
+    fun reset() { gen++; retries = 0; manual = false; auto.clear(); rejected.clear(); plannedDep.clear(); card.value = null; cache = null; shownRoute = null; shownProfile = null }
 
     /** Numero dell'ultimo calcolo richiesto: quelli precedenti, ancora in corso, si fermano senza toccare nulla. */
     private var gen = 0
@@ -106,7 +106,7 @@ class Ev(private val vm: MainVm) {
     fun userEdited(dests: List<Stop>) { if (on && dests.any { isAuto(it) }) manual = true }
 
     fun choose(kind: PlanKind) { vm.settings.update { it.copy(evPlan = kind.name) }; manual = false; vm.planRoute() }
-    fun recompute() { manual = false; rejected.clear(); vm.planRoute() }
+    fun recompute() { manual = false; rejected.clear(); retries = 0; vm.planRoute() }
 
     /** Imposta la carica attuale (in %): in anteprima ricalcola il viaggio, in navigazione aggiorna le previsioni. */
     fun setSoc(pct: Int) {
@@ -186,11 +186,23 @@ class Ev(private val vm: MainVm) {
         alive(my)
         if (chargers == null) {
             auto.clear()
+            val again = retries < 4
             publish(r0, b.profile, base, car, emptyList(), null,
-                note = tr("La carica non basta e l'elenco delle colonnine non risponde in questo momento: tocca \"Ricalcola soste\" tra poco.",
-                    "The charge isn't enough and the charger list isn't responding right now: tap \"Recompute stops\" shortly."))
+                note = if (again) tr("La carica non basta e l'elenco delle colonnine non risponde in questo momento: riprovo da solo tra poco.",
+                    "The charge isn't enough and the charger list isn't responding right now: retrying automatically shortly.")
+                else tr("La carica non basta e l'elenco delle colonnine non risponde: tocca \"Ricalcola soste\" più tardi.",
+                    "The charge isn't enough and the charger list isn't responding: tap \"Recompute stops\" later."))
+            if (again) {
+                retries++
+                vm.viewModelScope.launch {
+                    kotlinx.coroutines.delay(15_000L * retries)
+                    // solo se nel frattempo non è cambiato niente e l'anteprima è ancora aperta
+                    if (my == gen && on && vm.mode.value == Mode.PREVIEW && !Core.nav.state.value.active) vm.planRoute()
+                }
+            }
             return b.routes to base
         }
+        retries = 0
         cache = Base(bkey, b.routes, b.profile, chargers)
         val (options, cands) = withContext(Dispatchers.Default) {
             val cs = Planner.candidates(r0, chargers, car, rejected)
@@ -263,6 +275,8 @@ class Ev(private val vm: MainVm) {
     private fun pct(v: Double) = (v * 100).roundToInt().coerceIn(-99, 100)
 
     private var selectJob: Job? = null
+    /** Tentativi automatici già fatti mentre l'elenco delle colonnine non risponde. */
+    private var retries = 0
 
     /** Scelta di un percorso alternativo nell'anteprima (quando non servono ricariche): aggiorna carica all'arrivo e consumi. */
     fun onSelect(r: Route) {
