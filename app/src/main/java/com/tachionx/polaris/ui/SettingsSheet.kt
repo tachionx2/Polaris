@@ -154,6 +154,7 @@ fun SettingsSheet(vm: MainVm) {
                 "Show and announce cameras also in Switzerland and Germany (where use while driving is banned and fined) and with exact distance in France. Your responsibility."),
             p.camerasEverywhere,
         ) { v -> up { it.copy(camerasEverywhere = v) } }
+        com.tachionx.polaris.net.EuropeData.summary()?.let { Text(it + tr(" · aggiornato ogni settimana, più le novità in tempo reale.", " · refreshed weekly, plus live additions."), color = pal.textDim, fontSize = 12.sp) }
         if (p.cameraAlerts) SliderRow(tr("Distanza di preavviso", "Warning distance"), p.cameraAlertMeters.toFloat(), 200f..1500f, 12, { "${it.toInt()} m" }) { v -> up { it.copy(cameraAlertMeters = v.toInt()) } }
         val myCams by com.tachionx.polaris.data.MyCameras.all.collectAsState()
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

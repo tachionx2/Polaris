@@ -177,7 +177,7 @@ object Core {
         // Autovelox: aggiorna le celle ogni ~5 km
         if (p.cameraAlerts && (lastCamAt == null || Geo.dist(lastCamAt!!, f.ll) > 5000)) {
             lastCamAt = f.ll
-            scope.launch { runCatching { Overpass.camerasAround(f.ll) }.onSuccess { cameras.value = it } }
+            scope.launch { runCatching { Overpass.camerasAround(f.ll) { first -> cameras.value = first } }.onSuccess { cameras.value = it } }
         }
         // Limite di velocità della strada
         val moved = lastRoadAt?.let { Geo.dist(it, f.ll) } ?: Double.MAX_VALUE

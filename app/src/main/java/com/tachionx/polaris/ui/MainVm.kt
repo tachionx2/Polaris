@@ -717,6 +717,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         tripForReturn = startStop?.let { ReturnTrip(it, destinations.value) }
         returnOffer.value = null
         Core.nav.start(r, destinations.value)
+        // autovelox lungo tutto il percorso scaricati subito dall'archivio: ci sono anche dove poi manca la rete
+        if (settings.value.cameraAlerts) viewModelScope.launch { runCatching { com.tachionx.polaris.net.EuropeData.prefetchCameras(r.points) } }
         sheet.value = Sheet.NONE
         pick.value = null
         map?.setAlternatives(emptyList())

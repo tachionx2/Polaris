@@ -22,6 +22,7 @@ class PolarisApp : Application() {
                 })
         }
         Overpass.init(filesDir)
+        com.tachionx.polaris.net.EuropeData.init(filesDir)
         com.tachionx.polaris.ev.Chargers.init(filesDir)
         FuelPrices.init(filesDir)
         com.tachionx.polaris.map.MapStyles.init(filesDir)

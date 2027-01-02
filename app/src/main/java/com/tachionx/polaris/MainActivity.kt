@@ -365,6 +365,17 @@ class MainActivity : ComponentActivity() {
             "evplan" -> vm.ev.choose(com.tachionx.polaris.ev.PlanKind.of(u.getQueryParameter("k") ?: ""))
             "evsoc" -> u.getQueryParameter("v")?.toIntOrNull()?.let { vm.ev.setSoc(it) }
             "evdialog" -> vm.ev.dialog.value = u.getQueryParameter("on") != "0"
+            "europetest" -> lifecycleScope.launch {
+                val ll = u.getQueryParameter("ll")?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 2 }?.let { LL(it[0], it[1]) } ?: vm.myLL ?: LL(45.07, 7.69)
+                val t0 = System.currentTimeMillis()
+                val idx = com.tachionx.polaris.net.EuropeData.index()
+                val cams = runCatching { com.tachionx.polaris.net.EuropeData.cameras(ll) }.getOrNull()
+                val all = runCatching { com.tachionx.polaris.net.Overpass.camerasAround(ll) }.getOrNull()
+                val fast = runCatching { com.tachionx.polaris.net.EuropeData.fastChargers(ll.lat - 1, ll.lon - 1, ll.lat + 1, ll.lon + 1) }.getOrNull()
+                val near = runCatching { com.tachionx.polaris.ev.Chargers.around(ll, 5000, "") }.getOrNull()
+                android.util.Log.i("POLAPP", "europetest at $ll index=${idx?.date} camCells=${idx?.cam?.size} evCells=${idx?.ev?.size} archiveCams=${cams?.size} mergedCams=${all?.size} " +
+                    "fast2deg=${fast?.size} chargers5km=${near?.size} withPlugs=${near?.count { !it.unknown }} ms=${System.currentTimeMillis() - t0} shown=${Core.cameras.value.size}")
+            }
             "evremove" -> vm.removeDestination(u.getQueryParameter("i")?.toIntOrNull() ?: 0)
             "evreplan" -> vm.ev.replan(u.getQueryParameter("skip") == "1")
             "evstate" -> android.util.Log.i("POLAPP", "evstate card=" + vm.ev.card.value?.let { c -> "busy=${c.busy} arr=${c.arrive} low=${c.low} manual=${c.manual} chosen=${c.chosen} opts=${c.options.size} kwh=${c.kwh.toInt()} stops=" +

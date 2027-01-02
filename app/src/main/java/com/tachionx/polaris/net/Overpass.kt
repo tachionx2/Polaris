@@ -126,7 +126,32 @@ object Overpass {
     fun init(dir: File) { cacheDir = File(dir, "cameras").apply { mkdirs() } }
 
     /** Celle di 0.5° tenute in cache su disco: funzionano anche senza rete, si aggiornano quando c'è. */
-    suspend fun camerasAround(center: LL, maxAgeMs: Long = 6 * 3600_000L): List<SpeedCamera> {
+    /**
+     * Autovelox attorno a un punto, da due fonti unite: l'archivio settimanale di tutta Europa (subito, anche senza rete)
+     * e OpenStreetMap in tempo reale (per le novità degli ultimi giorni). [onFirst] riceve subito quelli dell'archivio.
+     */
+    suspend fun camerasAround(center: LL, maxAgeMs: Long = 6 * 3600_000L, onFirst: ((List<SpeedCamera>) -> Unit)? = null): List<SpeedCamera> {
+        val archive = runCatching { EuropeData.cameras(center) }.getOrNull()
+        if (!archive.isNullOrEmpty()) onFirst?.invoke(archive)
+        // con l'archivio presente il servizio in tempo reale serve solo per le novità: lo si interroga più di rado
+        val live = runCatching { camerasLive(center, if (archive != null) maxOf(maxAgeMs, 48 * 3600_000L) else maxAgeMs) }.getOrDefault(emptyList())
+        if (archive.isNullOrEmpty()) return live
+        // stesso autovelox nelle due fonti (stesso numero, o stesso punto): una volta sola
+        val out = ArrayList(archive)
+        val ids = archive.mapTo(HashSet()) { it.id }
+        val grid = HashMap<Long, MutableList<LL>>()
+        fun key(ll: LL) = Math.floor(ll.lat * 1000).toLong() * 1_000_000L + Math.floor(ll.lon * 1000).toLong()
+        archive.forEach { grid.getOrPut(key(it.ll)) { ArrayList() }.add(it.ll) }
+        for (c in live) {
+            if (c.id in ids) continue
+            var dup = false
+            for (dy in -1..1) for (dx in -1..1) grid[key(LL(c.ll.lat + dy / 1000.0, c.ll.lon + dx / 1000.0))]?.forEach { if (Geo.dist(it, c.ll) < 20) dup = true }
+            if (!dup) out.add(c)
+        }
+        return out
+    }
+
+    private suspend fun camerasLive(center: LL, maxAgeMs: Long): List<SpeedCamera> {
         val cells = ArrayList<Pair<Int, Int>>()
         val ci = Math.floor(center.lat * 2).toInt()
         val cj = Math.floor(center.lon * 2).toInt()

@@ -131,6 +131,54 @@ object Chargers {
         (0 until a.length()).map { fromJson(a.getJSONObject(it)) }
     }.getOrNull()
 
+    // ---------------- archivio settimanale d'Europa ----------------
+
+    private fun fromRow(row: com.tachionx.polaris.net.EuropeData.EvRow): Charger? = runCatching {
+        val r = row.r
+        val kw = HashMap<Plug, Double>(); val ct = HashMap<Plug, Int>()
+        fun plug(p: Plug, i: Int) { val v = r.optDouble(i, -1.0); if (v >= 0) { kw[p] = v; ct[p] = r.optInt(i + 1, 1).coerceAtLeast(1) } }
+        plug(Plug.CCS, 5); plug(Plug.CHADEMO, 7); plug(Plug.TYPE2, 9)
+        val op = r.optString(4).ifBlank { null }
+        Charger("osm" + r.getString(0), LL(r.getDouble(1), r.getDouble(2)), r.optString(3).ifBlank { op ?: tr("Colonnina di ricarica", "Charging station") }, op, kw, ct,
+            r.optInt(11).takeIf { it > 0 }, r.optInt(12) == 1, r.optString(13).ifBlank { null }?.let { if (it == "gratuita") tr("gratuita", "free") else it }, "OSM")
+    }.getOrNull()
+
+    /** Tiene solo le colonnine entro [radiusM] dalla linea. */
+    private fun nearLine(cs: List<Charger>, line: List<LL>, radiusM: Int): List<Charger> {
+        if (line.size < 2) return cs.filter { Geo.dist(it.ll, line.first()) <= radiusM }
+        val cell = 0.1
+        val grid = HashMap<Long, MutableList<Int>>()
+        fun key(la: Double, lo: Double) = Math.floor(la / cell).toLong() * 100_000L + Math.floor(lo / cell).toLong()
+        for (i in 0 until line.size - 1) {
+            grid.getOrPut(key(line[i].lat, line[i].lon)) { ArrayList() }.add(i)
+            val k2 = key(line[i + 1].lat, line[i + 1].lon)
+            if (k2 != key(line[i].lat, line[i].lon)) grid.getOrPut(k2) { ArrayList() }.add(i)
+        }
+        return cs.filter { c ->
+            var ok = false
+            for (dy in -1..1) for (dx in -1..1) if (!ok) grid[key(c.ll.lat + dy * cell, c.ll.lon + dx * cell)]?.forEach { i ->
+                if (!ok && Geo.pointSegment(c.ll, line[i], line[i + 1]).first <= radiusM) ok = true
+            }
+            ok
+        }
+    }
+
+    /** Colonnine lungo una linea dall'archivio: le rapide da un solo file per tutta Europa, le altre dalle celle toccate. null = archivio non disponibile. */
+    private suspend fun archiveAlong(line: List<LL>, radiusM: Int, car: EvCar?): List<Charger>? {
+        val rows = if (car != null && car.hasDc) {
+            val m = 0.06
+            com.tachionx.polaris.net.EuropeData.fastChargers(line.minOf { it.lat } - m, line.minOf { it.lon } - m, line.maxOf { it.lat } + m, line.maxOf { it.lon } + m)
+        } else com.tachionx.polaris.net.EuropeData.chargersNear(line, 0.05)
+        if (rows == null) return null
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { nearLine(rows.mapNotNull { fromRow(it) }, line, radiusM) }
+    }
+
+    private suspend fun archiveAround(c: LL, radiusM: Int): List<Charger>? {
+        val m = radiusM / 111_000.0 * 1.6
+        val rows = com.tachionx.polaris.net.EuropeData.chargersNear(listOf(c), m) ?: return null
+        return rows.mapNotNull { fromRow(it) }.filter { Geo.dist(it.ll, c) <= radiusM }
+    }
+
     // ---------------- OpenStreetMap ----------------
 
     private fun num(s: String?): Double? {
@@ -329,7 +377,10 @@ object Chargers {
         var osm = ArrayList<Charger>(); var osmOk = false
         var oc = ArrayList<Charger>(); var ocOk = false
         var err: Exception? = null
-        try { osm.addAll(osmAlong(chunks, radiusM, car)); osmOk = true } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e }
+        // prima l'archivio settimanale (veloce, non dipende dai server di ricerca); se manca, OpenStreetMap in tempo reale come prima
+        val arch = try { archiveAlong(line, radiusM, car) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { android.util.Log.i("POLAPP", "archive along error $e"); null }
+        if (arch != null) { osm.addAll(arch); osmOk = true; android.util.Log.i("POLAPP", "chargers along: archive n=${arch.size}") }
+        else try { osm.addAll(osmAlong(chunks, radiusM, car)); osmOk = true } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e }
         for (ch in chunks) {
             if (ocmKey.isNotBlank()) try {
                 val p = "&polyline=" + Http.enc(encode5(Geo.simplify(ch, 150.0))) + "&distance=" + String.format(Locale.US, "%.1f", radiusM / 1000.0) +
@@ -352,7 +403,9 @@ object Chargers {
     /** Colonnine attorno a un punto, tutte (anche quelle senza dati sulle prese). */
     suspend fun around(c: LL, radiusM: Int, ocmKey: String): List<Charger> {
         var err: Exception? = null
-        val osm = try { osmAround(c, radiusM) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e; null }
+        val arch = try { archiveAround(c, radiusM) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+        if (arch != null) android.util.Log.i("POLAPP", "chargers around: archive n=${arch.size}")
+        val osm = arch ?: try { osmAround(c, radiusM) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e; null }
         val oc = if (ocmKey.isBlank()) null else try {
             ocm(String.format(Locale.US, "&latitude=%.5f&longitude=%.5f&distance=%.1f&distanceunit=km&maxresults=300", c.lat, c.lon, radiusM / 1000.0), ocmKey)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { android.util.Log.i("POLAPP", "ocm around error $e"); null }

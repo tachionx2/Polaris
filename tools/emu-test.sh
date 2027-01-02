@@ -163,6 +163,12 @@ fi
 ev_state() { deep "polaris://evstate"; sleep 2; }
 ev_test() {
   deep "polaris://evselftest"; sleep 3
+  # archivio settimanale d'Europa: Torino, Zurigo, Monaco, Parigi, Madrid
+  deep "polaris://europetest"; sleep 25
+  deep "polaris://europetest?ll=47.3769,8.5417"; sleep 15
+  deep "polaris://europetest?ll=48.1372,11.5756"; sleep 15
+  deep "polaris://europetest?ll=48.8566,2.3522"; sleep 15
+  deep "polaris://europetest?ll=40.4168,-3.7038"; sleep 15
   deep "polaris://ev?on=1\&model=Elroq%2085\&soc=80\&min=15\&max=80"; sleep 4
   shot E1_map_ev
   # viaggio corto: la carica basta, nessuna sosta
