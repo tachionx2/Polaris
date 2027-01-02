@@ -365,10 +365,12 @@ class MainActivity : ComponentActivity() {
             "evplan" -> vm.ev.choose(com.tachionx.polaris.ev.PlanKind.of(u.getQueryParameter("k") ?: ""))
             "evsoc" -> u.getQueryParameter("v")?.toIntOrNull()?.let { vm.ev.setSoc(it) }
             "evdialog" -> vm.ev.dialog.value = u.getQueryParameter("on") != "0"
+            "evremove" -> vm.removeDestination(u.getQueryParameter("i")?.toIntOrNull() ?: 0)
             "evreplan" -> vm.ev.replan(u.getQueryParameter("skip") == "1")
             "evstate" -> android.util.Log.i("POLAPP", "evstate card=" + vm.ev.card.value?.let { c -> "busy=${c.busy} arr=${c.arrive} low=${c.low} manual=${c.manual} chosen=${c.chosen} opts=${c.options.size} kwh=${c.kwh.toInt()} stops=" +
                 c.stops.joinToString { "${it.name.take(18)}:${it.arrive}>${it.depart}/${it.minutes}m/${it.kw.toInt()}kW" } } +
-                " nav=" + vm.ev.nav.value + " dests=" + vm.destinations.value.joinToString { it.emoji + it.name.take(14) })
+                " nav=" + vm.ev.nav.value + " dests=" + vm.destinations.value.joinToString { it.emoji + it.name.take(14) } +
+                " navstops=" + Core.nav.state.value.let { s -> s.stops.drop(s.legIndex).joinToString { it.emoji + it.name.take(14) } })
             "recsheet" -> vm.openRecord(u.getQueryParameter("who") == "friend")
             "where" -> Core.speakWhereAmI()
             "live" -> vm.followFriend(u.toString())

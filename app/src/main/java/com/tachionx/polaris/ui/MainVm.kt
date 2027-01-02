@@ -383,7 +383,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             val res = try {
                 if (cat.id == "charge") {
                     val c = (if (here) map?.center() else (myLL ?: map?.center())) ?: LL(41.9, 12.5)
-                    ev.search(c, if (here) listOf((map?.viewRadiusM() ?: 5000.0).toInt()) else listOf(3000, 10000, 30000), nav.takeIf { it.active && it.route != null && !here })
+                    ev.search(c, if (here) listOf((map?.viewRadiusM() ?: 5000.0).toInt()) else listOf(5000, 30000), nav.takeIf { it.active && it.route != null && !here })
                 }
                 else if (nav.active && nav.route != null && !here) Overpass.poisAlong(nav.route.points, cat, nav.segIndex)
                 else {
@@ -887,6 +887,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun endNav() {
         Core.nav.stop()
+        ev.reset()
         restoreVehicleAfterWalk()
         map?.setRoute(null)
         map?.setManeuver(null, null)

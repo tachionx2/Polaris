@@ -72,7 +72,7 @@ fun EvPreviewCard(vm: MainVm) {
         c.arrive?.let { a ->
             Text(
                 (if (a > 0) tr("Arrivo con il $a%", "Arrive with $a%") else tr("La carica non basta per arrivare", "Not enough charge to arrive")) +
-                    "  ·  " + String.format(java.util.Locale.ITALY, "%.0f kWh", c.kwh),
+                    "  ·  " + String.format(java.util.Locale.ITALY, if (c.kwh < 10) "%.1f kWh" else "%.0f kWh", c.kwh),
                 color = if (c.low) pal.danger else pal.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp),
             )
         }
@@ -92,6 +92,7 @@ fun EvPreviewCard(vm: MainVm) {
                             Charger.kwText(s.kw) + " " + s.plug + (if (s.known) "" else tr(" (potenza stimata)", " (estimated power)")),
                         color = if (s.arrive < p.evMinPct) pal.danger else pal.textDim, fontSize = 12.sp,
                     )
+                    s.live?.let { Text(tr("adesso: ", "now: ") + it, color = pal.textDim, fontSize = 12.sp) }
                 }
             }
         }
@@ -124,12 +125,14 @@ fun EvChip(vm: MainVm, modifier: Modifier = Modifier) {
     val low = n?.low == true
     Row(
         modifier.satin(pal, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).clickable { vm.ev.dialog.value = true }.testTag("btn:evchip")
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("🔋", fontSize = 14.sp)
-        Text(" ${n?.soc ?: p.evSoc}%", color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, style = Num)
-        n?.next?.let { a -> Text("  ${if (n?.nextCharge == true) "⚡" else "→"} $a%", color = if (low) pal.danger else pal.textDim, fontSize = 13.sp, fontWeight = FontWeight.Medium, style = Num) }
+        // in viaggio su due righe (carica ora, carica all'arrivo alla prossima tappa): resta stretta accanto agli altri pulsanti
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("🔋 ${n?.soc ?: p.evSoc}%", color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, style = Num, maxLines = 1, softWrap = false)
+            n?.next?.let { a -> Text("${if (n?.nextCharge == true) "⚡" else "→"} $a%", color = if (low) pal.danger else pal.textDim, fontSize = 12.sp, fontWeight = FontWeight.Medium, style = Num, maxLines = 1, softWrap = false) }
+        }
         if (n?.busy == true) { Spacer(Modifier.width(6.dp)); CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp) }
     }
 }
@@ -154,7 +157,8 @@ fun EvDialog(vm: MainVm) {
                     Text(tr("Carica attuale", "Current charge"), color = pal.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     Text("${soc.roundToInt()}%", color = pal.accent, fontSize = 17.sp, fontWeight = FontWeight.Bold, style = Num)
                 }
-                Slider(soc, { soc = it }, valueRange = 1f..100f, modifier = Modifier.testTag("btn:evslider"))
+                Slider(soc, { soc = it }, valueRange = 1f..100f, modifier = Modifier.testTag("btn:evslider"),
+                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = pal.accent, activeTrackColor = pal.accent))
                 Text(tr("Polaris non legge la batteria dell'auto: imposta qui il valore del cruscotto. In viaggio la carica cala da sola secondo i consumi stimati.",
                     "Polaris can't read the car's battery: set the dashboard value here. While driving it decreases by itself following the estimated consumption."),
                     color = pal.textDim, fontSize = 12.sp)

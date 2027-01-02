@@ -35,7 +35,9 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Sosta di ricarica mostrata nell'anteprima: cariche in %, minuti, potenza. */
-data class EvStop(val name: String, val ll: LL, val kw: Double, val plug: String, val arrive: Int, val depart: Int, val minutes: Int, val auto: Boolean, val known: Boolean)
+data class EvStop(val name: String, val ll: LL, val kw: Double, val plug: String, val arrive: Int, val depart: Int, val minutes: Int, val auto: Boolean, val known: Boolean,
+                  /** Posti liberi in questo momento, quando una fonte li dà. */
+                  val live: String? = null)
 
 /** Riquadro dell'auto elettrica nell'anteprima del percorso. */
 data class EvCard(
@@ -59,7 +61,9 @@ data class EvCard(
 )
 
 /** Stato in viaggio: carica ora, all'arrivo alla prossima tappa e a destinazione (in %). */
-data class EvNav(val soc: Int, val next: Int?, val nextCharge: Boolean, val nextName: String?, val dest: Int?, val low: Boolean, val live: Live? = null, val busy: Boolean = false)
+data class EvNav(val soc: Int, val next: Int?, val nextCharge: Boolean, val nextName: String?, val dest: Int?, val low: Boolean, val live: Live? = null, val busy: Boolean = false,
+                 /** Minuti di ricarica ancora previsti fino a destinazione. */
+                 val chargeMin: Int = 0)
 
 /** Auto elettrica: viaggio con le soste di ricarica, carica stimata in viaggio, colonnine. */
 class Ev(private val vm: MainVm) {
@@ -78,6 +82,7 @@ class Ev(private val vm: MainVm) {
     private val rejected = HashSet<String>()
     /** Carica prevista alla ripartenza da ogni sosta di ricarica (chiave = coordinate). */
     private val plannedDep = HashMap<String, Double>()
+    private val plannedMin = HashMap<String, Double>()
 
     private class Base(val key: String, val routes: List<Route>, val profile: Profile, val chargers: List<Charger>?)
     private var cache: Base? = null
@@ -225,7 +230,18 @@ class Ev(private val vm: MainVm) {
         card.value = EvCard(soc = p.evSoc, arrive = pct(ev.last().arrive), stops = list, chargeMin = list.sumOf { it.minutes }, options = options, chosen = chosen,
             manual = manual, low = low, kwh = profile.total, driveS = r.timeS,
             note = note ?: if (low && manual) tr("Con queste soste la carica scende sotto il ${p.evMinPct}%.", "With these stops the charge drops below ${p.evMinPct}%.") else null)
+        // posti liberi adesso alle soste scelte (solo con la chiave TomTom e dove il dato esiste)
+        liveJob?.cancel()
+        if (p.tomtomKey.isNotBlank() && list.isNotEmpty()) liveJob = vm.viewModelScope.launch {
+            for (s in list.take(8)) {
+                val c = Chargers.near(s.ll) ?: continue
+                val l = Chargers.live(c, p.tomtomKey) ?: continue
+                card.value?.let { cur -> card.value = cur.copy(stops = cur.stops.map { if (it.ll == s.ll) it.copy(live = l.text) else it }) }
+            }
+        }
     }
+
+    private var liveJob: Job? = null
 
     private fun pct(v: Double) = (v * 100).roundToInt().coerceIn(-99, 100)
 
@@ -304,6 +320,9 @@ class Ev(private val vm: MainVm) {
                 val now = socNow() ?: 0.0
                 if (dep > now) {
                     baseSoc = dep; baseAt = prof.at(lastProgress); warned = false; lastCalc = 0
+                    plannedMin[key(reached.ll)]?.let { m ->
+                        Core.voice.say(tr("Ricarica qui fino al ${pct(dep)} per cento, circa ${m.roundToInt()} minuti.", "Charge here up to ${pct(dep)} percent, about ${m.roundToInt()} minutes."))
+                    }
                     Core.toast(tr("Ricarica: carica impostata al ${pct(dep)}%. Tocca la batteria per correggerla.", "Charging: charge set to ${pct(dep)}%. Tap the battery to correct it."))
                 }
             }
@@ -323,7 +342,7 @@ class Ev(private val vm: MainVm) {
         }
         val res = p.evMinPct / 100.0
         val ev = Planner.evaluate(car, now, res, p.evMaxPct.coerceAtLeast(p.evMinPct + 20) / 100.0, legs, rest.map { useAt(it, car) })
-        ev.forEachIndexed { i, e -> if (e.charge) plannedDep[key(rest[i].ll)] = e.depart }
+        ev.forEachIndexed { i, e -> if (e.charge) { plannedDep[key(rest[i].ll)] = e.depart; plannedMin[key(rest[i].ll)] = e.minutes } }
         val low = ev.any { it.arrive < res - 0.05 }
         val nextStop = rest.first()
         val nextCharge = nextStop.emoji == CHARGE && rest.size > 1
@@ -341,7 +360,8 @@ class Ev(private val vm: MainVm) {
             }
         }
         if (!nextCharge) { live = null }
-        nav.value = EvNav(pct(now), pct(ev.first().arrive), nextCharge, nextStop.name.takeIf { rest.size > 1 }, pct(ev.last().arrive), low, if (nextCharge) live else null, busy)
+        nav.value = EvNav(pct(now), pct(ev.first().arrive), nextCharge, nextStop.name.takeIf { rest.size > 1 }, pct(ev.last().arrive), low, if (nextCharge) live else null, busy,
+            ev.sumOf { it.minutes }.roundToInt())
         if (low && !warned) {
             warned = true
             Core.voice.say(tr("Attenzione: la carica potrebbe non bastare. Tocca la batteria per trovare una colonnina.",
@@ -375,6 +395,7 @@ class Ev(private val vm: MainVm) {
                 val cap = p.evMaxPct.coerceAtLeast(p.evMinPct + 20) / 100.0
                 if (evaluate(r0, prof, base, car, soc, res, cap).all { it.arrive >= res - 0.005 }) {
                     Core.nav.setRemainingStops(base)
+                    android.util.Log.i("POLAPP", "ev replan: nessuna sosta")
                     Core.toast(tr("La carica basta fino all'arrivo: nessuna sosta di ricarica.", "The charge is enough to arrive: no charging stop."))
                     return@launch
                 }
@@ -391,6 +412,7 @@ class Ev(private val vm: MainVm) {
                 plan.stops.forEach { marks.add(it.d to Stop(it.ch.ll, it.ch.name, CHARGE)); auto.add(key(it.ch.ll)); plannedDep[key(it.ch.ll)] = it.depart }
                 Core.nav.setRemainingStops(marks.sortedBy { it.first }.map { it.second })
                 val first = plan.stops.first()
+                android.util.Log.i("POLAPP", "ev replan: Prossima ricarica ${first.ch.name} stops=${plan.stops.size}")
                 Core.voice.say(tr("Prossima ricarica: ${first.ch.name}, a ${Geo.spokenDist(first.d)}.", "Next charge: ${first.ch.name}, in ${(first.d / 1000).roundToInt()} kilometers."))
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 android.util.Log.i("POLAPP", "ev replan error $e")

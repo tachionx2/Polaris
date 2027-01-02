@@ -176,61 +176,71 @@ ev_test() {
   shot E3_long_trip; ev_state
   adb shell input swipe 540 1900 540 1100 400 < /dev/null; sleep 2
   shot E4_long_trip_card
-  adb shell input swipe 540 1900 540 1300 400 < /dev/null; sleep 2
-  shot E4b_long_trip_card2
-  tapText "Meno soste"; sleep 45
-  adb shell input swipe 540 1900 540 1100 400 < /dev/null; sleep 2
-  shot E5_fewest; ev_state
+  # meno carica alla partenza: più soste e tre viaggi tra cui scegliere
   deep "polaris://evsoc?v=45"; sleep 45
   adb shell input swipe 540 1900 540 1100 400 < /dev/null; sleep 2
-  shot E6_soc_45; ev_state
+  shot E5_soc_45; ev_state
+  tapText "Meno soste"; sleep 45
+  adb shell input swipe 540 1900 540 1100 400 < /dev/null; sleep 2
+  shot E6_fewest; ev_state
+  # una sosta tolta a mano: Polaris non la rimette da solo e avvisa se la carica non basta
+  adb shell input swipe 540 1100 540 1900 400 < /dev/null; sleep 2
+  deep "polaris://evremove?i=0"; sleep 40
+  adb shell input swipe 540 1900 540 1100 400 < /dev/null; sleep 2
+  shot E7_manual; ev_state
+  tapText "Ricalcola soste"; sleep 45; ev_state
   deep "polaris://evplan?k=FAST"; sleep 45; ev_state
-  # in viaggio: batteria, arrivo alla sosta, ricarica, altra colonnina
+  # in viaggio: batteria, altra colonnina, arrivo alla sosta, ricarica
   deep "polaris://nomaneuver"; sleep 1
   deep "polaris://start"; sleep 10
-  shot E7_nav_start; ev_state
-  deep "polaris://simnav?kmh=5000"; sleep 25
-  shot E8_nav_moving; ev_state
+  shot E8_nav_start; ev_state
   deep "polaris://evdialog"; sleep 3
   shot E9_dialog
-  tapText "Altra colonnina"; sleep 50
+  tapText "Altra colonnina"
+  for k in $(seq 1 24); do sleep 5; adb logcat -d | grep -qE "POLAPP.*(Prossima ricarica|ev replan error|nessuna sosta)" && break; done
+  sleep 12
   shot E10_other_charger; ev_state
+  deep "polaris://simnav?kmh=5000"; sleep 25
+  shot E11_nav_moving; ev_state
   for k in $(seq 1 30); do adb logcat -d | grep -q "POLAPP.*sim leg=1" && break; sleep 5; done
   sleep 6
-  shot E11_after_charge; ev_state
+  shot E12_after_charge; ev_state
   deep "polaris://end"; sleep 4
   # colonnine: elenco, filtri, mappa, scheda
-  fix 45.0705 7.6870; sleep 6
-  tapText "Ricarica EV"; sleep 22
-  shot E12_chargers_list
+  fix 45.0705 7.6870; sleep 20
+  tapText "Ricarica EV"; sleep 25
+  shot E13_chargers_list
   tapText "Rapide"; sleep 4
-  shot E13_fast_filter
+  shot E14_fast_filter
   tapText "Tutte"; sleep 3
   tapText "Vedi sulla mappa"; sleep 5
-  shot E14_chargers_map
+  shot E15_chargers_map
   deep "polaris://sheet?name=POIS"; sleep 3
   adb shell input tap 400 1500 < /dev/null; sleep 6
-  shot E15_charger_place
+  shot E16_charger_place
   adb shell input keyevent 4 < /dev/null; sleep 2
   deep "polaris://sheet?name=POIS"; sleep 3
   tapText "Chiudi ricerca"; sleep 3
   # autonomia sulla mappa
   deep "polaris://ev?range=1"; sleep 2
   deep "polaris://zoom?z=6.3"; sleep 8
-  shot E16_range
+  shot E17_range
   deep "polaris://ev?range=0"; sleep 2
   deep "polaris://zoom?z=15.5"; sleep 5
   # impostazioni dell'auto elettrica
   deep "polaris://sheet?name=SETTINGS"; sleep 4
-  for k in 1 2 3; do adb shell input swipe 540 1900 540 700 400 < /dev/null; sleep 1; done
-  shot E17_settings
+  for k in 1 2; do adb shell input swipe 540 1900 540 900 400 < /dev/null; sleep 1; done
+  shot E18_settings
   tapText "Škoda Elroq 85"; sleep 3
-  shot E18_models
+  shot E19_models
   adb shell input keyevent 4 < /dev/null; sleep 2
   adb shell input keyevent 4 < /dev/null; sleep 2
   # si torna all'auto normale: tutto come prima
   deep "polaris://ev?on=0"; sleep 3
-  shot E19_back_to_car
+  deep "polaris://navigate?lat=45.0621\&lon=7.6785\&name=Porta%20Nuova"; sleep 15
+  shot E20_back_to_car
+  deep "polaris://end"; sleep 2
+  adb shell input keyevent 4 < /dev/null; sleep 2
 }
 if [ -f tools/emu-ev ]; then
   ev_test

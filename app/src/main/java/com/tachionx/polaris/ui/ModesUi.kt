@@ -140,7 +140,9 @@ private fun PreviewPanelMain(vm: MainVm, modifier: Modifier = Modifier) {
                 if (origin != null) Icon(Icons.Filled.Close, null, Modifier.size(18.dp).clickable { vm.startFromMyPosition() }, tint = pal.textDim)
             })
             dests.forEachIndexed { i, s ->
-                StopLine(if (i == dests.lastIndex) "◆" else "${i + 1}", s.name, if (i == dests.lastIndex) pal.danger else pal.accent, onClick = {}, trailing = {
+                val chargeStop = s.emoji == Ev.CHARGE && i < dests.lastIndex
+                StopLine(if (i == dests.lastIndex) "◆" else if (chargeStop) Ev.CHARGE else "${i + 1}", s.name,
+                    if (i == dests.lastIndex) pal.danger else if (chargeStop) pal.good else pal.accent, onClick = {}, trailing = {
                     Row {
                         if (i > 0) Icon(Icons.Filled.ArrowUpward, null, Modifier.size(20.dp).clickable { vm.moveDestination(i, true) }, tint = pal.textDim)
                         if (i < dests.lastIndex) Icon(Icons.Filled.ArrowDownward, null, Modifier.size(20.dp).clickable { vm.moveDestination(i, false) }, tint = pal.textDim)
@@ -178,6 +180,9 @@ private fun PreviewPanelMain(vm: MainVm, modifier: Modifier = Modifier) {
                 Text(tr("  Calcolo del percorso…", "  Computing route…"), color = pal.textDim)
             }
             err?.let { Text(it, color = pal.danger, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)) }
+            // auto elettrica con soste: durata e orario di arrivo comprendono le ricariche
+            val evCard by vm.ev.card.collectAsState()
+            val chargeS = if (p.vehicle == Vehicle.ECAR) (evCard?.chargeMin ?: 0) * 60.0 else 0.0
             if (!busy) routes.forEachIndexed { i, r ->
                 val sel = i == idx
                 Row(
@@ -188,9 +193,10 @@ private fun PreviewPanelMain(vm: MainVm, modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(Geo.formatDuration(r.timeS), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, style = Num)
+                        Text(Geo.formatDuration(r.timeS + chargeS), color = pal.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, style = Num)
                         Text(
-                            Geo.formatDist(r.lengthM) + " · " + tr("arrivo ", "arrive ") + Geo.formatClock(System.currentTimeMillis() + (r.timeS * 1000).toLong()),
+                            Geo.formatDist(r.lengthM) + " · " + tr("arrivo ", "arrive ") + Geo.formatClock(System.currentTimeMillis() + ((r.timeS + chargeS) * 1000).toLong()) +
+                                (if (chargeS > 0) tr(" · di cui ⚡ ", " · incl. ⚡ ") + "${(chargeS / 60).toInt()} min" else ""),
                             color = pal.textDim, fontSize = 13.sp,
                         )
                     }

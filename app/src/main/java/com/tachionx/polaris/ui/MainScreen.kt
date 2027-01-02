@@ -737,6 +737,7 @@ fun MainScreen(vm: MainVm) {
                             onEnd = { vm.endNav() },
                             onDash = { vm.open(Sheet.DASH) },
                             compact = land,
+                            chargeMin = if (p.vehicle == Vehicle.ECAR) vm.ev.nav.collectAsState().value?.chargeMin ?: 0 else 0,
                         )
                     }
                     Mode.PREVIEW -> Box(navBottom) { PreviewPanel(vm) }

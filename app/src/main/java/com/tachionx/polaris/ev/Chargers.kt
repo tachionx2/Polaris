@@ -133,14 +133,15 @@ object Chargers {
 
     private fun coords(pts: List<LL>) = pts.joinToString(",") { String.format(Locale.US, "%.5f,%.5f", it.lat, it.lon) }
 
-    private suspend fun osmAlong(line: List<LL>, radiusM: Int, car: EvCar?): List<Charger> {
+    /** Una sola richiesta per tutto il percorso (un tratto per ogni pezzo da 250 km): meno carico sui server pubblici. */
+    private suspend fun osmAlong(chunks: List<List<LL>>, radiusM: Int, car: EvCar?): List<Charger> {
         val sockets = when {
             car == null -> null
             car.hasDc -> "type2_combo|chademo|tesla_supercharger|tesla_supercharger_ccs"
             else -> "type2|type2_cable"
         }
         val f = """["amenity"="charging_station"]""" + (sockets?.let { """[~"^socket:($it)$"~"."]""" } ?: "")
-        val q = "[out:json][timeout:40];nwr$f(around:$radiusM,${coords(line)});out center tags 1500;"
+        val q = "[out:json][timeout:60];(" + chunks.joinToString("") { "nwr$f(around:$radiusM,${coords(it)});" } + ");out center tags 4000;"
         return parseOsm(Overpass.raw(q))
     }
 
@@ -254,8 +255,8 @@ object Chargers {
         var osm = ArrayList<Charger>(); var osmOk = false
         var oc = ArrayList<Charger>(); var ocOk = false
         var err: Exception? = null
+        try { osm.addAll(osmAlong(chunks, radiusM, car)); osmOk = true } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e }
         for (ch in chunks) {
-            try { osm.addAll(osmAlong(ch, radiusM, car)); osmOk = true } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = e }
             if (ocmKey.isNotBlank()) try {
                 val p = "&polyline=" + Http.enc(encode5(Geo.simplify(ch, 150.0))) + "&distance=" + String.format(Locale.US, "%.1f", radiusM / 1000.0) +
                     "&distanceunit=km&maxresults=1000" + (if (car != null && car.hasDc) "&minpowerkw=40" else "")

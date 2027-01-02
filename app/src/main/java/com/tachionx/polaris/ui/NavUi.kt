@@ -245,6 +245,8 @@ fun NavBottomBar(
     onDash: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    /** Auto elettrica: minuti di ricarica ancora previsti, compresi nell'orario di arrivo. */
+    chargeMin: Int = 0,
 ) {
     val pal = LocalPal.current
     val multi = nav.stops.size - nav.legIndex > 1
@@ -253,13 +255,14 @@ fun NavBottomBar(
         padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = if (compact) 8.dp else 14.dp)) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onDash), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(Geo.formatClock(nav.etaMillis), color = pal.text, fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.Bold, style = Num)
+                Text(Geo.formatClock(nav.etaMillis + chargeMin * 60_000L), color = pal.text, fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.Bold, style = Num)
                 Text(tr("arrivo", "arrival"), color = pal.textDim, fontSize = 11.sp)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(Geo.formatDuration(nav.remainingS * nav.trafficFactor), color = pal.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(Geo.formatDuration(nav.remainingS * nav.trafficFactor + chargeMin * 60.0), color = pal.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 val d = nav.trafficDelayS
                 if (d != null && d > 60) Text("+${(d / 60).toInt()} min " + tr("traffico", "traffic"), color = pal.warn, fontSize = 11.sp)
+                else if (chargeMin > 0) Text(tr("di cui ⚡ $chargeMin min", "incl. ⚡ $chargeMin min"), color = pal.textDim, fontSize = 11.sp)
                 else Text(tr("rimanenti", "left"), color = pal.textDim, fontSize = 11.sp)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
