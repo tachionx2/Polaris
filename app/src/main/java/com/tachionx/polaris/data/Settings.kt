@@ -5,10 +5,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 enum class Vehicle(private val it: String, private val en: String, val emoji: String) {
-    CAR("Auto", "Car", "🚗"), MOTO("Moto", "Motorbike", "🏍️"), SCOOTER("Monopattino", "E-scooter", "🛴"),
+    CAR("Auto", "Car", "🚗"), ECAR("Auto elettrica", "Electric car", "⚡"), MOTO("Moto", "Motorbike", "🏍️"), SCOOTER("Monopattino", "E-scooter", "🛴"),
     BIKE("Bici", "Bike", "🚲"), MTB("Mountain bike", "Mountain bike", "🚵"), FOOT("A piedi", "Walking", "🚶"),
     OFFROAD("Fuoristrada / Cross", "Off-road / Enduro", "🏁"), BOAT("Barca", "Boat", "⛵");
     val label get() = tr(it, en)
+    /** Auto, a benzina o elettrica: stesse strade e stesse regole. */
+    val isCar get() = this == CAR || this == ECAR
 }
 
 enum class RouteMode(private val it: String, private val en: String) {
@@ -109,6 +111,32 @@ data class Prefs(
     val goalNotify: Boolean = true,
     /** Monitoraggio continuo in tempo reale con notifica fissa (anche ad app chiusa). */
     val fitnessLive: Boolean = false,
+    // ---- Auto elettrica ----
+    /** Modello scelto (solo nome mostrato) e suoi dati, tutti modificabili a mano. */
+    val evModel: String = "",
+    /** Batteria utilizzabile in kWh e consumo medio reale in Wh/km. */
+    val evKwh: Float = 60f,
+    val evWhKm: Int = 165,
+    /** Potenza massima di ricarica rapida (corrente continua) e lenta (alternata), in kW. 0 = non disponibile. */
+    val evDcKw: Int = 150,
+    val evAcKw: Float = 11f,
+    /** Prese dell'auto: nomi di [Plug] separati da virgola. */
+    val evPlugs: String = "CCS,TYPE2",
+    /** Può usare i Supercharger Tesla. */
+    val evTesla: Boolean = false,
+    /** Carica minima con cui arrivare a una colonnina o a destinazione, e fino a quanto ricaricare (%). */
+    val evMinPct: Int = 15,
+    val evMaxPct: Int = 80,
+    /** Carica attuale stimata (%): la imposta l'utente, poi cala da sola viaggiando. */
+    val evSoc: Int = 80,
+    /** Prezzo medio della ricarica in €/kWh, per il costo stimato. */
+    val evPrice: Float = 0.65f,
+    /** Scelta tra i viaggi proposti: FAST, FEW o SAFE. */
+    val evPlan: String = "FAST",
+    /** Cerchio dell'autonomia sulla mappa. */
+    val evRange: Boolean = false,
+    /** Chiave personale gratuita Open Charge Map: colonnine con potenze e prese più complete. */
+    val ocmKey: String = "",
 )
 
 /** Preferenze persistenti, osservabili come StateFlow. */
@@ -188,6 +216,20 @@ class Settings(ctx: Context) {
             goalKm = sp.getInt("goalKm", d.goalKm),
             goalNotify = sp.getBoolean("goalNotify", d.goalNotify),
             fitnessLive = sp.getBoolean("fitnessLive", d.fitnessLive),
+            evModel = sp.getString("evModel", d.evModel) ?: "",
+            evKwh = sp.getFloat("evKwh", d.evKwh),
+            evWhKm = sp.getInt("evWhKm", d.evWhKm),
+            evDcKw = sp.getInt("evDcKw", d.evDcKw),
+            evAcKw = sp.getFloat("evAcKw", d.evAcKw),
+            evPlugs = sp.getString("evPlugs", d.evPlugs) ?: d.evPlugs,
+            evTesla = sp.getBoolean("evTesla", d.evTesla),
+            evMinPct = sp.getInt("evMinPct", d.evMinPct),
+            evMaxPct = sp.getInt("evMaxPct", d.evMaxPct),
+            evSoc = sp.getInt("evSoc", d.evSoc),
+            evPrice = sp.getFloat("evPrice", d.evPrice),
+            evPlan = sp.getString("evPlan", d.evPlan) ?: d.evPlan,
+            evRange = sp.getBoolean("evRange", d.evRange),
+            ocmKey = sp.getString("ocmKey", d.ocmKey) ?: "",
         )
     }
 
@@ -250,6 +292,20 @@ class Settings(ctx: Context) {
             .putInt("goalKm", p.goalKm)
             .putBoolean("goalNotify", p.goalNotify)
             .putBoolean("fitnessLive", p.fitnessLive)
+            .putString("evModel", p.evModel)
+            .putFloat("evKwh", p.evKwh)
+            .putInt("evWhKm", p.evWhKm)
+            .putInt("evDcKw", p.evDcKw)
+            .putFloat("evAcKw", p.evAcKw)
+            .putString("evPlugs", p.evPlugs)
+            .putBoolean("evTesla", p.evTesla)
+            .putInt("evMinPct", p.evMinPct)
+            .putInt("evMaxPct", p.evMaxPct)
+            .putInt("evSoc", p.evSoc)
+            .putFloat("evPrice", p.evPrice)
+            .putString("evPlan", p.evPlan)
+            .putBoolean("evRange", p.evRange)
+            .putString("ocmKey", p.ocmKey)
             .apply()
     }
 

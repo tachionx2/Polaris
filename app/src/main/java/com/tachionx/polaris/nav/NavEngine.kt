@@ -106,7 +106,7 @@ class NavEngine(
             while (isActive && _state.value.active) {
                 val s = _state.value
                 val pos = lastFix?.ll ?: s.route?.points?.firstOrNull()
-                if (pos != null && s.stops.isNotEmpty() && prefs().vehicle in listOf(Vehicle.CAR, Vehicle.MOTO)) {
+                if (pos != null && s.stops.isNotEmpty() && prefs().vehicle in listOf(Vehicle.CAR, Vehicle.ECAR, Vehicle.MOTO)) {
                     runCatching { Traffic.check(listOf(pos) + s.stops.map { it.ll }, prefs()) }.getOrNull()?.let { t ->
                         val base = (t.travelS - t.delayS).coerceAtLeast(1.0)
                         val factor = (t.travelS / base).coerceIn(1.0, 4.0)
@@ -334,6 +334,14 @@ class NavEngine(
         _state.value = s.copy(stops = s.stops.take(s.legIndex) + remaining)
         voice.say(tr("Tappa aggiunta: ${stop.name}", "Stop added: ${stop.name}"))
         reroute(pos, force = true)
+    }
+
+    /** Sostituisce le tappe ancora da raggiungere (soste di ricarica ricalcolate) e ricalcola il percorso. */
+    fun setRemainingStops(stops: List<Stop>) {
+        val s = _state.value
+        if (!s.active || stops.isEmpty()) return
+        _state.value = s.copy(stops = s.stops.take(s.legIndex) + stops)
+        (lastFix?.ll ?: s.snapped)?.let { reroute(it, force = true) }
     }
 
     fun removeStop(index: Int) {

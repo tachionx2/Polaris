@@ -201,8 +201,9 @@ private fun PreviewPanelMain(vm: MainVm, modifier: Modifier = Modifier) {
                     }
                 }
             }
+            if (p.vehicle == Vehicle.ECAR) EvPreviewCard(vm)
             cost?.let { c ->
-                val unit = when (p.fuel) { com.tachionx.polaris.data.Fuel.ELETTRICO -> "kWh"; com.tachionx.polaris.data.Fuel.METANO -> "kg"; else -> "l" }
+                val unit = if (p.vehicle == Vehicle.ECAR) "kWh" else when (p.fuel) { com.tachionx.polaris.data.Fuel.ELETTRICO -> "kWh"; com.tachionx.polaris.data.Fuel.METANO -> "kg"; else -> "l" }
                 Text(
                     tr("Costo stimato ", "Estimated cost ") + String.format(Locale.ITALY, "€ %.2f", c.total) + "  ·  " +
                         String.format(Locale.ITALY, "%.1f %s × €%.3f", c.liters, unit, c.pricePerUnit) +

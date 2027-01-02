@@ -293,6 +293,10 @@ fun MainScreen(vm: MainVm) {
             else -> (activity as? com.tachionx.polaris.MainActivity)?.leave() ?: activity?.moveTaskToBack(true)
         }
     }
+    // auto elettrica: cerchi dell'autonomia attorno a te (solo sulla mappa libera) e finestra della carica
+    val evPlace = fix?.ll?.let { "${(it.lat * 200).toInt()},${(it.lon * 200).toInt()}" }
+    LaunchedEffect(ready, p.vehicle, p.evRange, p.evSoc, p.evMinPct, p.evKwh, p.evWhKm, mode, evPlace) { if (ready) vm.drawRange() }
+    if (vm.ev.dialog.collectAsState().value) EvDialog(vm)
     val pip by vm.pip.collectAsState()
     LaunchedEffect(pip) { if (pip) { vm.bottomPx.value = 0; vm.map?.focusLeftPx = 0; vm.followUser.value = true } }
     // orizzontale, mappa libera: ricerca e luoghi rapidi su una riga in alto, barra compatta in basso → la mappa resta centrata
@@ -338,7 +342,8 @@ fun MainScreen(vm: MainVm) {
                 Row(m.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (parkingSpot != null) Pill(tr("Il mio veicolo", "My vehicle"), emoji = "🅿️") { vm.showParking() }
                     else Pill(tr("Parcheggio qui", "Park here"), emoji = "🅿️") { vm.saveParking() }
-                    listOf("fuel", "cafe", "food", "parking", "super", "pharmacy", "hospital", "sight").forEach { id ->
+                    // con l'auto elettrica al posto dei distributori ci sono le colonnine
+                    listOf(if (p.vehicle == Vehicle.ECAR) "charge" else "fuel", "cafe", "food", "parking", "super", "pharmacy", "hospital", "sight").forEach { id ->
                         Overpass.categories.firstOrNull { it.id == id }?.let { c ->
                             if (c.id == "fuel") Pill(c.label, emoji = c.emoji) { vm.loadFuel() }
                             else Pill(c.label, emoji = c.emoji) { vm.searchCategory(c) }
@@ -694,7 +699,11 @@ fun MainScreen(vm: MainVm) {
                         speedPart()
                         // le registrazioni occupano lo spazio libero senza mai schiacciare il pulsante SOS
                         Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.BottomEnd) {
-                            if (recording) RecordingChip { vm.openRecord() }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                // auto elettrica: carica stimata (e quella all'arrivo, in viaggio)
+                                if (p.vehicle == Vehicle.ECAR) EvChip(vm)
+                                if (recording) RecordingChip { vm.openRecord() }
+                            }
                         }
                         markSos()
                     }
@@ -741,6 +750,7 @@ fun MainScreen(vm: MainVm) {
                 val leftDp = with(LocalDensity.current) { (if (landWide) landBarPx else landLeftPx).toDp() }
                 Box(Modifier.align(Alignment.BottomStart).then(navBottom).padding(start = leftDp + 8.dp, bottom = 8.dp)) { speedPart() }
                 Row(Modifier.align(Alignment.BottomEnd).then(safeEnd).then(navBottom).padding(end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    if (p.vehicle == Vehicle.ECAR) { EvChip(vm); Spacer(Modifier.width(8.dp)) }
                     if (recording) RecordingChip { vm.openRecord() }
                     markSos()
                 }

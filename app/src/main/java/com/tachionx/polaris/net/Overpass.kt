@@ -112,6 +112,9 @@ object Overpass {
         throw last ?: Exception("Overpass non raggiungibile")
     }
 
+    /** Richiesta libera chiesta dall'utente (colonnine di ricarica): stesse regole di cortesia delle altre ricerche. */
+    suspend fun raw(q: String): JSONObject = query(q, urgent = true)
+
     private fun bbox(a: LL, b: LL) = String.format(
         Locale.US, "%.5f,%.5f,%.5f,%.5f",
         minOf(a.lat, b.lat), minOf(a.lon, b.lon), maxOf(a.lat, b.lat), maxOf(a.lon, b.lon)

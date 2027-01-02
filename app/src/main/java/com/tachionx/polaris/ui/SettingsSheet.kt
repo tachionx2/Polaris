@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -126,6 +127,7 @@ fun SettingsSheet(vm: MainVm) {
 
         SectionTitle(tr("Veicolo", "Vehicle"))
         Choice(Vehicle.entries, p.vehicle, { it.label }, { it.emoji }) { v -> up { it.copy(vehicle = v) } }
+        if (p.vehicle == Vehicle.ECAR) EvSettings(p) { f -> up(f) }
 
         SectionTitle(tr("Percorso", "Route"))
         Choice(RouteMode.entries, p.routeMode, { it.label }, { when (it) { RouteMode.FAST -> "⚡"; RouteMode.SHORT -> "🍃"; RouteMode.SCENIC -> "🏞️" } }) { m -> up { it.copy(routeMode = m) } }
@@ -296,5 +298,76 @@ private fun VoiceSettings(p: com.tachionx.polaris.data.Prefs, up: ((com.tachionx
             }
         },
         confirmButton = { androidx.compose.material3.TextButton({ pick = false }) { Text("OK") } },
+    )
+}
+
+/** Dati dell'auto elettrica: modello pronto oppure valori a mano, prese, margini di carica, fonti delle colonnine. */
+@Composable
+private fun EvSettings(p: Prefs, up: ((Prefs) -> Prefs) -> Unit) {
+    val pal = LocalPal.current
+    var pick by remember { mutableStateOf(false) }
+    SectionTitle(tr("Auto elettrica", "Electric car"))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { pick = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(p.evModel.ifBlank { tr("Scegli il modello", "Choose the model") }, color = pal.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr("Riempie da solo i dati qui sotto (valori indicativi: correggili con quelli della tua auto).",
+                "Fills in the data below (indicative values: adjust them to your car)."), color = pal.textDim, fontSize = 12.sp)
+        }
+        Text("›", color = pal.accent, fontSize = 24.sp)
+    }
+    // i campi si riscrivono quando cambia il modello scelto
+    androidx.compose.runtime.key(p.evModel) {
+        Field(tr("Batteria utilizzabile (kWh)", "Usable battery (kWh)"), String.format(Locale.US, "%.1f", p.evKwh), true) { v ->
+            v.replace(',', '.').toFloatOrNull()?.takeIf { it in 5f..250f }?.let { c -> up { it.copy(evKwh = c) } }
+        }
+        Field(tr("Consumo medio reale (kWh per 100 km)", "Real average consumption (kWh per 100 km)"), String.format(Locale.US, "%.1f", p.evWhKm / 10f), true) { v ->
+            v.replace(',', '.').toFloatOrNull()?.takeIf { it in 6f..50f }?.let { c -> up { it.copy(evWhKm = (c * 10).toInt()) } }
+        }
+        Field(tr("Ricarica rapida massima (kW, 0 = non prevista)", "Max fast charging (kW, 0 = none)"), "${p.evDcKw}", true) { v ->
+            v.replace(',', '.').toFloatOrNull()?.takeIf { it in 0f..400f }?.let { c -> up { it.copy(evDcKw = c.toInt()) } }
+        }
+        Field(tr("Ricarica lenta massima (kW)", "Max slow charging (kW)"), String.format(Locale.US, "%.1f", p.evAcKw), true) { v ->
+            v.replace(',', '.').toFloatOrNull()?.takeIf { it in 1f..43f }?.let { c -> up { it.copy(evAcKw = c) } }
+        }
+    }
+    Text(tr("Prese dell'auto", "Car plugs"), color = pal.text, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+    val plugs = com.tachionx.polaris.ev.Plug.parse(p.evPlugs)
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.tachionx.polaris.ev.Plug.entries.forEach { pl ->
+            Pill(pl.label + if (pl.dc) tr(" (rapida)", " (fast)") else tr(" (lenta)", " (slow)"), selected = pl in plugs) {
+                val n = if (pl in plugs) plugs - pl else plugs + pl
+                if (n.isNotEmpty()) up { it.copy(evPlugs = com.tachionx.polaris.ev.Plug.format(n)) }
+            }
+        }
+    }
+    Toggle(tr("Usa anche i Supercharger Tesla", "Also use Tesla Superchargers"),
+        tr("Per le Tesla, e per le altre auto solo dove Tesla li ha aperti a tutti (da verificare nell'app Tesla).",
+            "For Teslas, and for other cars only where Tesla opened them to everyone (check in the Tesla app)."), p.evTesla) { v -> up { it.copy(evTesla = v) } }
+    SliderRow(tr("Non scendere sotto", "Never go below"), p.evMinPct.toFloat(), 5f..40f, 6, { "${it.toInt()}%" }) { v -> up { it.copy(evMinPct = v.toInt()) } }
+    SliderRow(tr("Ricarica fino a", "Charge up to"), p.evMaxPct.toFloat(), 60f..100f, 7, { "${it.toInt()}%" }) { v -> up { it.copy(evMaxPct = v.toInt()) } }
+    Field(tr("Prezzo medio della ricarica (€/kWh)", "Average charging price (€/kWh)"), String.format(Locale.US, "%.2f", p.evPrice), true) { v ->
+        v.replace(',', '.').toFloatOrNull()?.takeIf { it in 0f..3f }?.let { c -> up { it.copy(evPrice = c) } }
+    }
+    Field(tr("Chiave Open Charge Map (facoltativa)", "Open Charge Map key (optional)"), p.ocmKey) { v -> up { it.copy(ocmKey = v.trim()) } }
+    Text(tr("Senza chiave le colonnine vengono da OpenStreetMap. Con la chiave gratuita di openchargemap.org si aggiungono potenze e prese più complete. " +
+        "I posti liberi in tempo reale compaiono solo con la chiave TomTom (sezione \"Traffico in tempo reale\") e dove TomTom li conosce.",
+        "Without a key, chargers come from OpenStreetMap. The free openchargemap.org key adds more complete power and plug data. " +
+        "Live free connectors appear only with the TomTom key (\"Live traffic\" section) and where TomTom knows them."), color = pal.textDim, fontSize = 11.sp)
+    if (pick) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { pick = false },
+        title = { Text(tr("Modello", "Model")) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(com.tachionx.polaris.ev.EvModels.all.size) { i ->
+                    val m = com.tachionx.polaris.ev.EvModels.all[i]
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { up { m.apply(it) }; pick = false }.padding(vertical = 8.dp, horizontal = 4.dp)) {
+                        Text(m.name, color = if (m.name == p.evModel) pal.accent else pal.text, fontSize = 15.sp)
+                        Text(String.format(Locale.ITALY, "%.0f kWh · %.1f kWh/100 km · ", m.kwh, m.whKm / 10f) + (if (m.dcKw > 0) "${m.dcKw} kW" else tr("solo lenta", "slow only")) +
+                            " · " + com.tachionx.polaris.ev.Plug.parse(m.plugs).joinToString("+") { it.label }, color = pal.textDim, fontSize = 12.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton({ pick = false }) { Text(tr("Chiudi", "Close")) } },
     )
 }

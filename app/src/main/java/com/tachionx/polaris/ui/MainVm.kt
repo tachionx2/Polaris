@@ -328,11 +328,25 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     private var poisAll: List<Place> = emptyList()
 
     fun setParkFilter(f: String) { parkFilter.value = f; applyPois() }
+    fun setEvFilter(f: String) { ev.filter.value = f; applyPois() }
+
+    /** Disegna (o toglie) i cerchi dell'autonomia dell'auto elettrica attorno alla posizione. */
+    fun drawRange() {
+        val r = if (mode.value == Mode.MAP) ev.rangeRadii() else null
+        val c = myLL
+        if (r == null || c == null) map?.setRange(null) else map?.setRange(c, r.first, r.second)
+    }
 
     /** Mostra elenco e mappa secondo il filtro; per i parcheggi l'etichetta dice subito se è gratis o a pagamento. */
     private fun applyPois() {
         val parking = poiCategory.value?.id == "parking"
         val f = parkFilter.value
+        if (poiCategory.value?.id == "charge") {
+            // colonnine: filtro per compatibilità o potenza, sulla mappa la potenza accanto al nome
+            pois.value = ev.filtered(poisAll)
+            map?.setPois(pois.value, Ev.CHARGE) { ev.mapLabel(it) }
+            return
+        }
         pois.value = if (!parking || f == "all") poisAll else poisAll.filter { p ->
             val fee = Overpass.parkingFee(p.tags)
             if (f == "free") fee == "free" else fee == "paid" || fee == "paid?"
@@ -357,7 +371,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun searchCategory(cat: PoiCategory, here: Boolean = false) {
-        if (poiCategory.value?.id != cat.id) parkFilter.value = "all"
+        if (poiCategory.value?.id != cat.id) { parkFilter.value = "all"; ev.filter.value = "all" }
         poiCategory.value = cat
         poiFuel.value = false
         poiLoading.value = true
@@ -367,7 +381,11 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         poiJob = viewModelScope.launch {
             val nav = Core.nav.state.value
             val res = try {
-                if (nav.active && nav.route != null && !here) Overpass.poisAlong(nav.route.points, cat, nav.segIndex)
+                if (cat.id == "charge") {
+                    val c = (if (here) map?.center() else (myLL ?: map?.center())) ?: LL(41.9, 12.5)
+                    ev.search(c, if (here) listOf((map?.viewRadiusM() ?: 5000.0).toInt()) else listOf(3000, 10000, 30000), nav.takeIf { it.active && it.route != null && !here })
+                }
+                else if (nav.active && nav.route != null && !here) Overpass.poisAlong(nav.route.points, cat, nav.segIndex)
                 else {
                     val c = (if (here) map?.center() else (myLL ?: map?.center())) ?: LL(41.9, 12.5)
                     if (here) Overpass.poisAround(c, cat, (map?.viewRadiusM() ?: 5000.0).toInt())
@@ -411,19 +429,22 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------ ITINERARIO ------------------------------
 
+    /** Una colonnina scelta come tappa è una sosta di ricarica (icona ⚡). */
+    private fun stopOf(p: Place) = Stop(p.ll, p.title, if (p.kind == "charge") Ev.CHARGE else "📍")
+
     fun navigateTo(p: Place) {
         val nav = Core.nav.state.value
-        if (nav.active) { Core.nav.addStop(Stop(p.ll, p.title), asNext = true); clearPois(); close(); return }
-        destinations.value = listOf(Stop(p.ll, p.title))
+        if (nav.active) { Core.nav.addStop(stopOf(p), asNext = true); clearPois(); close(); return }
+        destinations.value = listOf(stopOf(p))
         origin.value = null
         planRoute()
     }
 
     fun addDestination(p: Place) {
         val nav = Core.nav.state.value
-        if (nav.active) { Core.nav.addStop(Stop(p.ll, p.title)); clearPois(); close(); return }
+        if (nav.active) { Core.nav.addStop(stopOf(p)); clearPois(); close(); return }
         if (destinations.value.size >= 25) { Core.toast(tr("Massimo 25 tappe", "Maximum 25 stops")); return }
-        destinations.value = destinations.value + Stop(p.ll, p.title)
+        destinations.value = destinations.value + stopOf(p)
         planRoute()
     }
 
@@ -472,6 +493,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeDestination(i: Int) {
+        ev.userEdited(listOfNotNull(destinations.value.getOrNull(i)))
         destinations.value = destinations.value.filterIndexed { k, _ -> k != i }
         if (destinations.value.isEmpty()) cancelPreview() else planRoute()
     }
@@ -480,6 +502,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         val l = destinations.value.toMutableList()
         val j = if (up) i - 1 else i + 1
         if (j !in l.indices) return
+        ev.userEdited(listOf(l[i], l[j]))
         val t = l[i]; l[i] = l[j]; l[j] = t
         destinations.value = l
         planRoute()
@@ -497,6 +520,9 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun planRoute() {
         android.util.Log.i("POLAPP", "planRoute dests=${destinations.value.size}")
+        val electric = settings.value.vehicle == Vehicle.ECAR
+        // cambiando mezzo spariscono le soste di ricarica messe da Polaris
+        if (!electric) { ev.card.value = null; ev.strip(destinations.value).let { if (it.size != destinations.value.size) destinations.value = it } }
         val dests = destinations.value
         if (dests.isEmpty()) return
         val start = origin.value?.ll ?: myLL
@@ -515,10 +541,16 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         selected.value = null
         routing.value = true
         routeError.value = null
+        val gen = ++planGen
         viewModelScope.launch {
-            val res = runCatching { Router.route(listOf(start) + dests.map { it.ll }, settings.value) }
+            val res = runCatching {
+                if (electric) ev.route(start, dests) else Router.route(listOf(start) + dests.map { it.ll }, settings.value) to dests
+            }
+            // una richiesta più recente (o l'annullamento) ha superato questa: il suo risultato non serve più
+            if (gen != planGen) return@launch
             routing.value = false
-            res.onSuccess { rs ->
+            res.onSuccess { (rs, stops) ->
+                if (electric && stops != dests && destinations.value == dests) destinations.value = stops
                 android.util.Log.i("POLAPP", "route ok n=${rs.size} label=${rs.first().label} km=${rs.first().lengthM / 1000} mans=${rs.first().maneuvers.size}")
                 routes.value = rs
                 routeIndex.value = 0
@@ -526,7 +558,9 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 if (mode.value == Mode.PREVIEW) showPreview()
                 computeCost(rs.first())
             }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 routes.value = emptyList()
+                ev.card.value = null
                 android.util.Log.w("POLAPP", "route error: $e")
                 // messaggio chiaro: telefono senza internet, oppure server momentaneamente irraggiungibili (riprovo da solo)
                 val net = com.tachionx.polaris.net.Http.reachable()
@@ -543,6 +577,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     private var routeRetryJob: Job? = null
     private var routeRetries = 0
+    /** Numero dell'ultima richiesta di percorso: i risultati di quelle precedenti si scartano. */
+    private var planGen = 0
 
     /** Nuovo tentativo automatico (connessione tornata o server di nuovo disponibili), senza perdere destinazioni e tappe. */
     private fun scheduleRouteRetry() {
@@ -564,7 +600,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     fun selectRoute(i: Int) {
         routeIndex.value = i
         showPreview()
-        routes.value.getOrNull(i)?.let { computeCost(it) }
+        routes.value.getOrNull(i)?.let { computeCost(it); ev.onSelect(it) }
     }
 
     /** Anteprima delle svolte (anche senza GPS): indice della manovra mostrata, null = chiusa. */
@@ -606,8 +642,15 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         val p = settings.value
         viewModelScope.launch {
             val km = r.lengthM / 1000.0
-            val motor = p.vehicle in listOf(Vehicle.CAR, Vehicle.MOTO, Vehicle.OFFROAD, Vehicle.BOAT)
+            val motor = p.vehicle in listOf(Vehicle.CAR, Vehicle.ECAR, Vehicle.MOTO, Vehicle.OFFROAD, Vehicle.BOAT)
             if (!motor) { tripCost.value = null; return@launch }
+            if (p.vehicle == Vehicle.ECAR) {
+                // auto elettrica: kWh stimati (salite, velocità, meteo) al prezzo medio della ricarica
+                val kwh = ev.kwhFor(r)
+                val tollE = if (r.hasToll) r.tollKm * p.tollPerKm else 0.0
+                tripCost.value = TripCost(kwh, kwh * p.evPrice, tollE, p.evPrice.toDouble(), false)
+                return@launch
+            }
             val units = km * p.consumption / 100.0
             val near = myLL ?: r.points.first()
             val avg = if (p.fuel != Fuel.ELETTRICO) runCatching { FuelPrices.averageNear(near, p.fuel) }.getOrNull() else null
@@ -616,6 +659,9 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             tripCost.value = TripCost(units, units * price, toll, price, avg != null)
         }
     }
+
+    /** Ricalcola il costo del percorso mostrato (dopo un aggiornamento dei consumi). */
+    fun refreshCost() { routes.value.getOrNull(routeIndex.value)?.let { computeCost(it) } }
 
     /** Indietro dall'anteprima: si torna alla mappa SENZA perdere destinazioni, tappe e percorso (si riapre dal riquadro). */
     fun minimizePreview() {
@@ -636,6 +682,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun cancelPreview() {
         routeRetryJob?.cancel(); routeRetries = 0
+        planGen++; routing.value = false
+        ev.reset()
         restoreVehicleAfterWalk()
         mode.value = Mode.MAP
         routes.value = emptyList()
@@ -893,6 +941,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     /** Catasto, particelle e guida a un punto preciso. */
     val survey = Survey(this)
+    /** Auto elettrica: soste di ricarica, carica stimata, colonnine. */
+    val ev = Ev(this)
 
     fun onCameraIdle() {
         cameraTick.value = cameraTick.value + 1

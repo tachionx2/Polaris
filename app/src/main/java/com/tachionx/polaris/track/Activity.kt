@@ -40,7 +40,7 @@ enum class Activity(
         fun of(name: String?): Activity? = entries.firstOrNull { it.name == name } ?: Sports.of(name)?.profile
 
         fun fromVehicle(v: Vehicle): Activity = when (v) {
-            Vehicle.CAR -> CAR
+            Vehicle.CAR, Vehicle.ECAR -> CAR
             Vehicle.MOTO -> MOTO
             Vehicle.SCOOTER, Vehicle.BIKE -> BIKE
             Vehicle.MTB -> MTB

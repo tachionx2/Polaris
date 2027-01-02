@@ -55,7 +55,7 @@ object Router {
     )
 
     fun costingFor(v: Vehicle): String = when (v) {
-        Vehicle.CAR -> "auto"
+        Vehicle.CAR, Vehicle.ECAR -> "auto"
         Vehicle.MOTO, Vehicle.OFFROAD -> "motorcycle"
         Vehicle.SCOOTER, Vehicle.BIKE, Vehicle.MTB -> "bicycle"
         Vehicle.FOOT -> "pedestrian"
@@ -66,7 +66,7 @@ object Router {
         val o = JSONObject()
         val scenic = p.routeMode == RouteMode.SCENIC
         when (v) {
-            Vehicle.CAR -> {
+            Vehicle.CAR, Vehicle.ECAR -> {
                 o.put("use_highways", if (p.avoidHighways) 0.0 else if (scenic) 0.1 else 1.0)
                 o.put("use_tolls", if (p.avoidTolls) 0.0 else if (scenic) 0.2 else 0.6)
                 o.put("use_ferry", if (p.avoidFerries) 0.0 else 0.5)
@@ -207,7 +207,7 @@ object Router {
     /** Aggancia una sequenza di punti ai sentieri/strade (per il pianificatore off-road). */
     suspend fun snapSegment(a: LL, b: LL, vehicle: Vehicle, p: Prefs): List<LL> {
         val v = when (vehicle) {
-            Vehicle.CAR -> Vehicle.CAR
+            Vehicle.CAR, Vehicle.ECAR -> Vehicle.CAR
             Vehicle.MOTO, Vehicle.OFFROAD -> Vehicle.OFFROAD
             Vehicle.BIKE, Vehicle.MTB, Vehicle.SCOOTER -> Vehicle.MTB
             else -> Vehicle.FOOT

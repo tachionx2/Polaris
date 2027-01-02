@@ -78,7 +78,7 @@ object Sports {
     }
 
     fun fromVehicle(v: com.tachionx.polaris.data.Vehicle): Sport = when (v) {
-        com.tachionx.polaris.data.Vehicle.CAR -> of("car")!!
+        com.tachionx.polaris.data.Vehicle.CAR, com.tachionx.polaris.data.Vehicle.ECAR -> of("car")!!
         com.tachionx.polaris.data.Vehicle.MOTO -> of("moto")!!
         com.tachionx.polaris.data.Vehicle.SCOOTER -> of("scooter")!!
         com.tachionx.polaris.data.Vehicle.BIKE -> of("bike")!!

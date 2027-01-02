@@ -36,7 +36,7 @@ object OfflineRouter {
     private enum class Mode { CAR, BIKE, FOOT }
 
     private fun modeOf(v: Vehicle) = when (v) {
-        Vehicle.CAR, Vehicle.MOTO, Vehicle.OFFROAD -> Mode.CAR
+        Vehicle.CAR, Vehicle.ECAR, Vehicle.MOTO, Vehicle.OFFROAD -> Mode.CAR
         Vehicle.BIKE, Vehicle.MTB, Vehicle.SCOOTER -> Mode.BIKE
         Vehicle.FOOT -> Mode.FOOT
         Vehicle.BOAT -> Mode.CAR

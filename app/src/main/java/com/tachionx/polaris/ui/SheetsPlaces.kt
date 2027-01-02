@@ -261,6 +261,7 @@ fun PlaceSheet(vm: MainVm) {
                 color = pal.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
             return@Column
         }
+        if (place.kind == "charge") EvPlaceExtras(vm, place)
         place.tags["phone"]?.let { ph -> Text("📞 $ph", color = pal.accent, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp).clickable { Actions.dial(ctx, ph) }) }
         place.tags["website"]?.let { Text("🌐 $it", color = pal.textDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -305,6 +306,7 @@ fun PoisSheet(vm: MainVm) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
         Text(if (nav.active) tr("Lungo il percorso (prossimi 60 km), distanze da te", "Along the route (next 60 km), distances from you") else tr("Dal più vicino a te · con \"Cerca qui\" sulla mappa cerchi in un'altra zona", "Nearest first · use \"Search here\" on the map for another area"), color = pal.textDim, fontSize = 12.sp)
+        if (cat?.id == "charge") EvFilterRow(vm)
         if (cat?.id == "parking") {
             val pf by vm.parkFilter.collectAsState()
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -347,6 +347,28 @@ class MainActivity : ComponentActivity() {
             "simnav" -> vm.simNav(u.getQueryParameter("kmh")?.toDoubleOrNull() ?: 50.0)
             "osrm" -> { com.tachionx.polaris.net.Router.testSkipPrimary = u.getQueryParameter("on") != "0"; if (vm.destinations.value.isNotEmpty()) vm.planRoute() }
             "kmztest" -> vm.kmzSelfTest()
+            // --- auto elettrica (prove) ---
+            "ev" -> {
+                val model = u.getQueryParameter("model")?.let { q -> com.tachionx.polaris.ev.EvModels.all.firstOrNull { it.name.contains(q, true) } }
+                vm.settings.update { p0 ->
+                    var p = model?.apply(p0) ?: p0
+                    u.getQueryParameter("on")?.let { p = p.copy(vehicle = if (it == "1") com.tachionx.polaris.data.Vehicle.ECAR else com.tachionx.polaris.data.Vehicle.CAR) }
+                    u.getQueryParameter("soc")?.toIntOrNull()?.let { p = p.copy(evSoc = it.coerceIn(1, 100)) }
+                    u.getQueryParameter("min")?.toIntOrNull()?.let { p = p.copy(evMinPct = it.coerceIn(5, 40)) }
+                    u.getQueryParameter("max")?.toIntOrNull()?.let { p = p.copy(evMaxPct = it.coerceIn(60, 100)) }
+                    u.getQueryParameter("range")?.let { p = p.copy(evRange = it == "1") }
+                    p
+                }
+                android.util.Log.i("POLAPP", "ev set: " + vm.settings.value.let { "${it.vehicle} ${it.evModel} ${it.evKwh}kWh ${it.evWhKm}Wh/km dc=${it.evDcKw} plugs=${it.evPlugs} soc=${it.evSoc}" })
+            }
+            "evselftest" -> android.util.Log.i("POLAPP", "evselftest " + runCatching { com.tachionx.polaris.ev.Planner.selfTest() }.getOrElse { "ERROR $it" })
+            "evplan" -> vm.ev.choose(com.tachionx.polaris.ev.PlanKind.of(u.getQueryParameter("k") ?: ""))
+            "evsoc" -> u.getQueryParameter("v")?.toIntOrNull()?.let { vm.ev.setSoc(it) }
+            "evdialog" -> vm.ev.dialog.value = u.getQueryParameter("on") != "0"
+            "evreplan" -> vm.ev.replan(u.getQueryParameter("skip") == "1")
+            "evstate" -> android.util.Log.i("POLAPP", "evstate card=" + vm.ev.card.value?.let { c -> "busy=${c.busy} arr=${c.arrive} low=${c.low} manual=${c.manual} chosen=${c.chosen} opts=${c.options.size} kwh=${c.kwh.toInt()} stops=" +
+                c.stops.joinToString { "${it.name.take(18)}:${it.arrive}>${it.depart}/${it.minutes}m/${it.kw.toInt()}kW" } } +
+                " nav=" + vm.ev.nav.value + " dests=" + vm.destinations.value.joinToString { it.emoji + it.name.take(14) })
             "recsheet" -> vm.openRecord(u.getQueryParameter("who") == "friend")
             "where" -> Core.speakWhereAmI()
             "live" -> vm.followFriend(u.toString())

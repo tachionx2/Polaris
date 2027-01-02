@@ -135,12 +135,15 @@ fun DashSheet(vm: MainVm) {
             Stat(tr("Discesa", "Descent"), "−${live.descent.toInt()} m", Modifier.weight(1f))
             Stat(tr("Frenate brusche", "Hard brakes"), "${live.hardBrakes}", Modifier.weight(1f))
         }
-        if (p.vehicle in listOf(Vehicle.CAR, Vehicle.MOTO, Vehicle.OFFROAD, Vehicle.BOAT)) {
-            val units = live.distanceM / 1000 * p.consumption / 100
+        if (p.vehicle in listOf(Vehicle.CAR, Vehicle.ECAR, Vehicle.MOTO, Vehicle.OFFROAD, Vehicle.BOAT)) {
+            // auto elettrica: kWh al consumo medio dell'auto e al prezzo della ricarica
+            val ecar = p.vehicle == Vehicle.ECAR
+            val per100 = if (ecar) p.evWhKm / 10.0 else p.consumption.toDouble()
+            val units = live.distanceM / 1000 * per100 / 100
             StatRow {
-                Stat(tr("Consumo", "Fuel used"), "${f1(units)} ${if (p.fuel == Fuel.ELETTRICO) "kWh" else if (p.fuel == Fuel.METANO) "kg" else "l"}", Modifier.weight(1f))
-                Stat(tr("Costo", "Cost"), "€ ${f1(units * p.fuelPrice)}", Modifier.weight(1f))
-                Stat(tr("Media", "Rate"), "${f1(p.consumption.toDouble())}/100km", Modifier.weight(1f))
+                Stat(tr("Consumo", "Fuel used"), "${f1(units)} ${if (ecar || p.fuel == Fuel.ELETTRICO) "kWh" else if (p.fuel == Fuel.METANO) "kg" else "l"}", Modifier.weight(1f))
+                Stat(tr("Costo", "Cost"), "€ ${f1(units * (if (ecar) p.evPrice else p.fuelPrice))}", Modifier.weight(1f))
+                Stat(tr("Media", "Rate"), "${f1(per100)}/100km", Modifier.weight(1f))
             }
         }
         Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

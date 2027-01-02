@@ -101,7 +101,7 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
         st.addImage("poi-badge", AutoPois.badge(density, poiEmoji, pal.poi, 30f))
         AutoPois.kinds.forEach { k -> st.addImage(AutoPois.image(k.cls), AutoPois.badge(density, k.emoji, k.color, 22f)) }
         st.addImage(AutoPois.OTHER, AutoPois.badge(density, null, 0xFF78909C.toInt(), 13f))
-        listOf("myplaces", "offline-preview", "alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor", "parcel", "stake", "stake-pts")
+        listOf("myplaces", "offline-preview", "alt", "route", "maneuver", "rec", "friendrec", "speed", "speed-pts", "follow", "planned", "planned-pts", "stops", "pois", "cameras", "parking", "friend", "puck", "marker", "anchor", "parcel", "stake", "stake-pts", "range")
             .forEach { id -> st.addSource(GeoJsonSource(id, data[id] ?: FeatureCollection.fromFeatures(emptyList<Feature>()))) }
 
         fun add(l: Layer) = st.addLayer(l)
@@ -118,6 +118,11 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
             P.lineColor(0xFF1B1714.toInt()), P.lineWidth(5f), P.lineOpacity(0.55f), P.lineJoin(Property.LINE_JOIN_ROUND)))
         add(LineLayer("parcel-line", "parcel").withProperties(
             P.lineColor(0xFFFFC233.toInt()), P.lineWidth(2.6f), P.lineJoin(Property.LINE_JOIN_ROUND)))
+        // autonomia dell'auto elettrica: verde pieno fin dove arrivi con la riserva, ambra tratteggiato a batteria vuota
+        add(LineLayer("range-max", "range").withFilter(Expression.eq(Expression.get("k"), Expression.literal("max"))).withProperties(
+            P.lineColor(0xFFFFA000.toInt()), P.lineWidth(2.2f), P.lineOpacity(0.9f), P.lineDasharray(arrayOf(2f, 2f))))
+        add(LineLayer("range-safe", "range").withFilter(Expression.eq(Expression.get("k"), Expression.literal("safe"))).withProperties(
+            P.lineColor(0xFF19B36B.toInt()), P.lineWidth(3f), P.lineOpacity(0.95f)))
         add(LineLayer("alt-l", "alt").withProperties(
             P.lineColor(pal.routeAlt), P.lineWidth(zw(4f)), P.lineOpacity(0.85f),
             P.lineCap(Property.LINE_CAP_ROUND), P.lineJoin(Property.LINE_JOIN_ROUND)))
@@ -260,6 +265,17 @@ class MapController(val map: MapLibreMap, val density: Float, private val view: 
     fun setCadastreOpacity(v: Float) {
         cadOpacity = v.coerceIn(0.05f, 1f)
         runCatching { style?.getLayer("cadastre-r")?.setProperties(P.rasterOpacity(cadOpacity)) }
+    }
+
+    /** Cerchi dell'autonomia attorno a [center]: raggio sicuro e raggio massimo (m); null = nessun cerchio. */
+    fun setRange(center: LL?, safeM: Double = 0.0, maxM: Double = 0.0) {
+        val fs = ArrayList<Feature>()
+        if (center != null) for ((k, r) in listOf("safe" to safeM, "max" to maxM)) {
+            if (r < 500) continue
+            val ring = (0..72).map { i -> Geo.destination(center, i * 5.0, r).let { Point.fromLngLat(it.lon, it.lat) } }
+            fs.add(Feature.fromGeometry(LineString.fromLngLats(ring)).also { it.addStringProperty("k", k) })
+        }
+        set("range", FeatureCollection.fromFeatures(fs))
     }
 
     fun setParcel(rings: List<List<LL>>) {
